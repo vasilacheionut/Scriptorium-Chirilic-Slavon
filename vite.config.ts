@@ -33,12 +33,16 @@ export default defineConfig(() => {
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
     optimizeDeps: {
       include: ['react', 'react-dom', 'react-dom/client', 'lucide-react'],
-      exclude: ['@mintplex-labs/piper-tts-web', 'onnxruntime-web'],
+      exclude: ['@mintplex-labs/piper-tts-web', 'onnxruntime-web', 'piper-phonemize-wasm'],
     },
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(__dirname, '.'),
+        'piper-phonemize-wasm': path.resolve(
+          __dirname,
+          'node_modules/@mintplex-labs/piper-tts-web/dist/piper-o91UDS6e.js'
+        ),
       },
     },
     server: {

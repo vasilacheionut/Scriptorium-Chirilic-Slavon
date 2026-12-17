@@ -79,11 +79,14 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
   const [hasServerTTS, setHasServerTTS] = useState<boolean>(false);
   const [serverBaseUrl, setServerBaseUrl] = useState<string>('');
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
+  const [hasPendingAudio, setHasPendingAudio] = useState<boolean>(false);
   const [mobileAudioOpen, setMobileAudioOpen] = useState<boolean>(false);
   const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState<boolean>(false);
 
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const currentAudioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
+  const pendingAudioRef = useRef<{ url: string; rate: number } | null>(null);
 
   const outputText = useMemo(() => {
     return direction === 'lat2cyr'
@@ -182,15 +185,49 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
   }, []);
 
   const stopAudio = () => {
+    if (ttsAbortRef.current) {
+      ttsAbortRef.current.abort();
+      ttsAbortRef.current = null;
+    }
     if (currentAudioRef.current) {
       currentAudioRef.current.pause();
+      currentAudioRef.current.src = '';
       currentAudioRef.current = null;
     }
+    if (pendingAudioRef.current) {
+      URL.revokeObjectURL(pendingAudioRef.current.url);
+      pendingAudioRef.current = null;
+    }
+    setHasPendingAudio(false);
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
     setTtsProgressMsg(null);
     setIsSpeaking(false);
+  };
+
+  const playPendingAudio = async () => {
+    const pending = pendingAudioRef.current;
+    if (!pending) return;
+    pendingAudioRef.current = null;
+    setHasPendingAudio(false);
+
+    const audio = new Audio(pending.url);
+    audio.playbackRate = pending.rate;
+    audio.preservesPitch = true;
+    currentAudioRef.current = audio;
+    setIsSpeaking(true);
+    audio.onended = () => {
+      URL.revokeObjectURL(pending.url);
+      setIsSpeaking(false);
+      setTtsProgressMsg(null);
+    };
+    audio.onerror = () => {
+      URL.revokeObjectURL(pending.url);
+      setIsSpeaking(false);
+      setTtsProgressMsg(null);
+    };
+    await audio.play();
   };
 
   const playAudioBlob = async (blob: Blob, rate: number) => {
@@ -209,7 +246,20 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
       setIsSpeaking(false);
       setTtsProgressMsg(null);
     };
-    await audio.play();
+    try {
+      await audio.play();
+    } catch (err) {
+      if (err instanceof Error && err.name === 'NotAllowedError') {
+        currentAudioRef.current = null;
+        pendingAudioRef.current = { url, rate };
+        setHasPendingAudio(true);
+        setIsSpeaking(false);
+        setTtsProgressMsg('Audio pregătit — apasă «Redă audio».');
+        return;
+      }
+      URL.revokeObjectURL(url);
+      throw err;
+    }
   };
 
   const speakText = async (rawText: string, langMode: 'ro' | 'slav') => {
@@ -219,6 +269,8 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     }
     stopAudio();
 
+    const controller = new AbortController();
+    ttsAbortRef.current = controller;
     const textToRead = preparePhoneticForSpeech(rawText, langMode, decodeMode);
 
     // 1. Local Python server (Edge-TTS + local Piper) if connected
@@ -230,14 +282,20 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
         const resp = await fetch(`${serverBaseUrl}/api/tts`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: textToRead, voice: voiceToUse, rate: speechRate })
+          body: JSON.stringify({ text: textToRead, voice: voiceToUse, rate: speechRate }),
+          signal: controller.signal
         });
         if (!resp.ok) throw new Error('Eroare server TTS');
         const blob = await resp.blob();
         setTtsProgressMsg(null);
         await playAudioBlob(blob, 1.0);
         return;
-      } catch {
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          setIsSpeaking(false);
+          setTtsProgressMsg(null);
+          return;
+        }
         setIsSpeaking(false);
         setTtsProgressMsg(null);
         onNotify('Serverul local nu a răspuns; trec pe vocea românească din browser.');
@@ -250,20 +308,38 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
         langMode === 'slav' ? 'ru_RU-dmitri-medium' : selectedPiperBrowserVoice;
       try {
         setIsSpeaking(true);
-        const wavBlob = await synthesizeWithBrowserPiper(textToRead, piperVoiceId, (status) => {
-          setTtsProgressMsg(status);
-        });
+        const wavBlob = await synthesizeWithBrowserPiper(
+          textToRead,
+          piperVoiceId,
+          (status) => {
+            if (!controller.signal.aborted) {
+              setTtsProgressMsg(status);
+            }
+          },
+          controller.signal
+        );
+        if (controller.signal.aborted) return;
         await refreshCachedPiperVoices();
         setTtsProgressMsg(null);
         await playAudioBlob(wavBlob, speechRate);
         return;
       } catch (err) {
+        if (
+          controller.signal.aborted ||
+          (err instanceof Error && err.name === 'AbortError')
+        ) {
+          setIsSpeaking(false);
+          setTtsProgressMsg(null);
+          return;
+        }
         setIsSpeaking(false);
         setTtsProgressMsg(null);
         const msg = err instanceof Error ? err.message : 'Eroare Piper WASM';
         onNotify(`${msg} Se folosește vocea sistemului.`);
       }
     }
+
+    if (controller.signal.aborted) return;
 
     // 3. System Web Speech API fallback
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -639,9 +715,19 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
           </div>
           </div>
 
-          {ttsProgressMsg && (
-            <div className="text-xs font-medium text-[#8b231a] tabular-nums">
-              {ttsProgressMsg}
+          {(ttsProgressMsg || hasPendingAudio) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-[#8b231a] tabular-nums">
+              <span>{ttsProgressMsg}</span>
+              {hasPendingAudio && (
+                <button
+                  type="button"
+                  onClick={playPendingAudio}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] text-xs font-medium bg-[#8b231a] text-[#fcfbf7] rounded-lg hover:bg-[#6d1912] cursor-pointer whitespace-nowrap"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>Redă audio</span>
+                </button>
+              )}
             </div>
           )}
         </div>
