@@ -37,9 +37,9 @@ function localVoiceUrls(filename: string): string[] {
 export const BROWSER_PIPER_VOICES: BrowserPiperVoice[] = [
   {
     id: 'ro_RO-mihai-medium',
-    label: 'Mihai — Română (Masculin)',
+    label: 'Mihai (Masculin)',
     lang: 'ro',
-    sizeHint: '~63 MB · Rapid',
+    sizeHint: '63 MB',
     urls: [
       ...localVoiceUrls('ro_RO-mihai-medium.onnx'),
       'https://huggingface.co/rhasspy/piper-voices/resolve/main/ro/ro_RO/mihai/medium/ro_RO-mihai-medium.onnx',
@@ -48,9 +48,9 @@ export const BROWSER_PIPER_VOICES: BrowserPiperVoice[] = [
   },
   {
     id: 'ro_RO-liana-medium',
-    label: 'Liana — Română (Feminin)',
+    label: 'Liana (Feminin)',
     lang: 'ro',
-    sizeHint: '~63 MB · Rapid',
+    sizeHint: '63 MB',
     urls: [
       ...localVoiceUrls('ro_RO-liana-medium.onnx'),
       'https://huggingface.co/eduardem/piper-liana-romanian/resolve/main/voices/liana-medium/ro_RO-liana-medium.onnx'
@@ -58,9 +58,9 @@ export const BROWSER_PIPER_VOICES: BrowserPiperVoice[] = [
   },
   {
     id: 'ro_RO-sanda-medium',
-    label: 'Sanda — Română (Feminin)',
+    label: 'Sanda (Feminin)',
     lang: 'ro',
-    sizeHint: '~63 MB · Rapid',
+    sizeHint: '63 MB',
     urls: [
       ...localVoiceUrls('ro_RO-sanda-medium.onnx'),
       'https://huggingface.co/eduardem/piper-tts-romanian/resolve/main/voices/sanda/ro_RO-sanda-medium.onnx'
@@ -68,9 +68,9 @@ export const BROWSER_PIPER_VOICES: BrowserPiperVoice[] = [
   },
   {
     id: 'ro_RO-lili-medium',
-    label: 'Lili — Română (Feminin)',
+    label: 'Lili (Feminin)',
     lang: 'ro',
-    sizeHint: '~63 MB · Rapid',
+    sizeHint: '63 MB',
     urls: [
       ...localVoiceUrls('ro_RO-lili-medium.onnx'),
       'https://huggingface.co/eduardem/piper-tts-romanian/resolve/main/voices/lili/ro_RO-lili-medium.onnx'
@@ -78,9 +78,9 @@ export const BROWSER_PIPER_VOICES: BrowserPiperVoice[] = [
   },
   {
     id: 'ro_RO-raluca-high',
-    label: 'Raluca — Română (Feminin High)',
+    label: 'Raluca (Feminin High)',
     lang: 'ro',
-    sizeHint: '~114 MB · High',
+    sizeHint: '114 MB',
     urls: [
       ...localVoiceUrls('ro_RO-raluca-high.onnx'),
       'https://huggingface.co/eduardem/piper-tts-romanian/resolve/main/voices/raluca/ro_RO-raluca-high.onnx'
@@ -88,9 +88,9 @@ export const BROWSER_PIPER_VOICES: BrowserPiperVoice[] = [
   },
   {
     id: 'ru_RU-dmitri-medium',
-    label: 'Dmitry — Slavă / Rusă (Masculin)',
+    label: 'Dmitry (Slavă / Rusă)',
     lang: 'slav',
-    sizeHint: '~60 MB',
+    sizeHint: '60 MB',
     urls: [
       ...localVoiceUrls('ru_RU-dmitri-medium.onnx'),
       'https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium.onnx',
@@ -516,8 +516,9 @@ function splitIntoChunks(text: string): string[] {
   const trimmed = text.trim();
   if (!trimmed) return [];
 
-  // Keep first chunk short (~160 chars) so first audio starts quickly on mobile
-  const sentences = trimmed.match(/[^.!?…\n]+[.!?…]*\s*/g) ?? [trimmed];
+  // Split into short clause-sized segments (<= 60 chars) so mobile VITS inference
+  // stays fast (quadratic attention savings) and first audio begins streaming promptly.
+  const clauses = trimmed.match(/[^.!?,;:…\n]+[.!?,;:…]*\s*/g) ?? [trimmed];
   const chunks: string[] = [];
   let current = '';
 
@@ -527,18 +528,18 @@ function splitIntoChunks(text: string): string[] {
     current = '';
   };
 
-  for (const sentence of sentences) {
-    const limit = chunks.length === 0 ? 160 : 240;
-    if (current && (current + sentence).length > limit) {
+  for (const clause of clauses) {
+    const limit = chunks.length === 0 ? 55 : 68;
+    if (current && (current + clause).length > limit) {
       pushCurrent();
     }
-    const activeLimit = chunks.length === 0 ? 160 : 240;
-    if (sentence.length > activeLimit) {
+    const activeLimit = chunks.length === 0 ? 55 : 68;
+    if (clause.length > activeLimit) {
       pushCurrent();
       let piece = '';
-      for (const word of sentence.split(/\s+/)) {
-        const wordLimit = chunks.length === 0 ? 160 : 240;
-        if ((piece + ' ' + word).trim().length > wordLimit) {
+      for (const word of clause.split(/\s+/)) {
+        const wordLimit = chunks.length === 0 ? 55 : 68;
+        if (piece && `${piece} ${word}`.length > wordLimit) {
           const p = piece.trim();
           if (p) chunks.push(p);
           piece = word;
@@ -548,7 +549,7 @@ function splitIntoChunks(text: string): string[] {
       }
       current = piece;
     } else {
-      current += sentence;
+      current += clause;
     }
   }
 
@@ -661,7 +662,7 @@ export async function synthesizeWithBrowserPiper(
 
   const voiceSpec =
     BROWSER_PIPER_VOICES.find((v) => v.id === voiceId) || BROWSER_PIPER_VOICES[0];
-  const shortVoiceName = voiceSpec.label.split('—')[0].trim();
+  const shortVoiceName = voiceSpec.label.split('(')[0].trim();
 
   // 0. Instant replay from OPFS tts_cache if already synthesized earlier
   const cachedClip = await readCachedClip(voiceSpec.id, text);
@@ -723,7 +724,7 @@ export async function synthesizeWithBrowserPiper(
     true
   );
 
-  // 3. Import ONNX Runtime & configure background proxy Worker (1 thread = no COOP/COEP needed, UI never freezes)
+  // 3. Import ONNX Runtime & configure background proxy Worker
   const ortModule = await import('onnxruntime-web/wasm');
   const ort = (ortModule.default || ortModule) as unknown as {
     env: {
@@ -740,7 +741,12 @@ export async function synthesizeWithBrowserPiper(
     InferenceSession: {
       create: (
         buf: Uint8Array,
-        opts: { executionProviders: string[] }
+        opts: {
+          executionProviders: string[];
+          graphOptimizationLevel?: string;
+          enableCpuMemArena?: boolean;
+          enableMemPattern?: boolean;
+        }
       ) => Promise<{
         run: (feeds: Record<string, unknown>) => Promise<{ output: { data: Float32Array } }>;
         release?: () => Promise<void>;
@@ -751,7 +757,11 @@ export async function synthesizeWithBrowserPiper(
   if (ort.env) {
     if ('allowLocalModels' in ort.env) ort.env.allowLocalModels = false;
     if (ort.env.wasm) {
-      ort.env.wasm.numThreads = 1;
+      const canThread =
+        typeof SharedArrayBuffer !== 'undefined' &&
+        typeof self !== 'undefined' &&
+        Boolean(self.crossOriginIsolated);
+      ort.env.wasm.numThreads = canThread ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
       ort.env.wasm.proxy = true;
       ort.env.wasm.simd = useSimd;
       ort.env.wasm.initTimeout = 30_000;
@@ -804,12 +814,15 @@ export async function synthesizeWithBrowserPiper(
 
     const modelBytes = new Uint8Array(modelBuf);
     const sessionPromise = ort.InferenceSession.create(modelBytes, {
-      executionProviders: ['wasm']
+      executionProviders: ['wasm'],
+      graphOptimizationLevel: 'all',
+      enableCpuMemArena: true,
+      enableMemPattern: true
     });
 
     const session = await raceWithAbortAndTimeout(
       sessionPromise,
-      45_000,
+      60_000,
       `Încărcarea modelului ${shortVoiceName} a depășit limita de memorie/timp a dispozitivului.`,
       signal
     ).catch((err) => {
@@ -853,12 +866,11 @@ export async function synthesizeWithBrowserPiper(
   for (let i = 0; i < sentencePhonemes.length; i++) {
     throwIfAborted(signal);
     const pct = 90 + Math.round(((i + 0.5) / sentencePhonemes.length) * 9);
-    onProgress?.(
+    const baseLabel =
       sentencePhonemes.length > 1
-        ? `Se sintetizează propoziția ${i + 1}/${sentencePhonemes.length}...`
-        : `Se sintetizează cu ${shortVoiceName}...`,
-      pct
-    );
+        ? `Se sintetizează (${i + 1}/${sentencePhonemes.length})`
+        : `Se sintetizează cu ${shortVoiceName}`;
+    onProgress?.(`${baseLabel}...`, pct);
     await yieldToUi();
 
     const phonemeIds = sentencePhonemes[i];
@@ -876,12 +888,24 @@ export async function synthesizeWithBrowserPiper(
       feeds.sid = new ort.Tensor('int64', BigInt64Array.from([0n]), [1]);
     }
 
-    const result = await raceWithAbortAndTimeout(
-      session.run(feeds),
-      45_000,
-      'Sinteza audio a expirat pe acest dispozitiv.',
-      signal
-    );
+    let elapsedSec = 0;
+    const tickTimer = window.setInterval(() => {
+      if (signal?.aborted) return;
+      elapsedSec += 1;
+      onProgress?.(`${baseLabel} · ${elapsedSec}s...`, pct);
+    }, 1000);
+
+    let result: { output: { data: Float32Array } };
+    try {
+      result = await raceWithAbortAndTimeout(
+        session.run(feeds),
+        150_000,
+        'Sinteza audio a depășit timpul maxim pe acest dispozitiv.',
+        signal
+      );
+    } finally {
+      window.clearInterval(tickTimer);
+    }
 
     const pcm = result.output.data;
     pcms.push(pcm);

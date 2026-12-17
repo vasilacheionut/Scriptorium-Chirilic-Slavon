@@ -111,6 +111,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
   const synthesisFinishedRef = useRef<boolean>(true);
   const speechRateRef = useRef<number>(speechRate);
   speechRateRef.current = speechRate;
+  const activeSpeechRequestRef = useRef<{ text: string; lang: 'ro' | 'slav' } | null>(null);
 
   const outputText = useMemo(() => {
     return direction === 'lat2cyr'
@@ -132,6 +133,11 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
       rightWords: countWords(outputText)
     };
   }, [inputText, outputText]);
+
+  const hasNativeRoVoice = useMemo(
+    () => browserVoices.some((v) => v.lang.toLowerCase().startsWith('ro')),
+    [browserVoices]
+  );
 
   const loadBrowserVoices = () => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -365,6 +371,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     const controller = new AbortController();
     ttsAbortRef.current = controller;
     const textToRead = preparePhoneticForSpeech(rawText, langMode, decodeMode);
+    activeSpeechRequestRef.current = { text: textToRead, lang: langMode };
 
     // 1. Local Python server (Edge-TTS + local Piper) if connected
     if (ttsEngine === 'server' && hasServerTTS) {
@@ -542,7 +549,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     }
     if (ttsEngine === 'piper_browser') {
       const found = BROWSER_PIPER_VOICES.find((v) => v.id === selectedPiperBrowserVoice);
-      return found ? found.label.split('—')[0].trim() : 'Voce Browser';
+      return found ? found.label.split('(')[0].trim() : 'Voce Browser';
     }
     return browserVoices[selectedBrowserVoiceIdx]?.name || 'Voce sistem';
   }, [
@@ -695,15 +702,13 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                     }
                     className="w-full sm:w-auto min-w-0 max-w-full px-2.5 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm bg-[#fcfbf7] dark:bg-[#141210] text-[#1c1917] dark:text-[#f2ede4] border border-[#ddd6c8] dark:border-[#38322d] rounded-lg font-medium"
                   >
-                    <option value="piper_browser">
-                      Voci Românești în Browser (Piper Neural — fără server)
-                    </option>
+                    <option value="piper_browser">Piper Neural (în browser)</option>
                     <option value="server" disabled={!hasServerTTS}>
                       {hasServerTTS
                         ? `Server Python PC (${serverVoices.length} voci)`
                         : 'Server Python PC (neconectat)'}
                     </option>
-                    <option value="system">Voce sistem (telefon / browser)</option>
+                    <option value="system">Voce sistem / telefon</option>
                   </select>
                 </label>
 
@@ -719,7 +724,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                         const isCached = cachedPiperVoices.includes(v.id);
                         return (
                           <option key={v.id} value={v.id}>
-                            {v.label} {isCached ? '· În cache' : `· ${v.sizeHint}`}
+                            {v.label} · {isCached ? 'În cache' : v.sizeHint}
                           </option>
                         );
                       })}
@@ -831,22 +836,40 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
               </label>
             </div>
 
-            {ttsEngine === 'piper_browser' && (cacheStats.voiceCount > 0 || cacheStats.clipCount > 0) && (
+            {ttsEngine === 'piper_browser' && (cacheStats.voiceCount > 0 || cacheStats.clipCount > 0 || hasNativeRoVoice) && (
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6b655e] dark:text-[#9c9284] pt-1">
-                <span className="tabular-nums">
-                  Cache local browser: {cacheStats.voiceCount} voci salvate · {cacheStats.clipCount} fragmente audio
-                </span>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await clearBrowserTtsCache();
-                    await refreshCacheInfo();
-                    onNotify('Cache-ul audio local a fost golit.');
-                  }}
-                  className="text-xs font-medium text-[#8b231a] dark:text-[#e26d5c] hover:underline cursor-pointer"
-                >
-                  Golește cache
-                </button>
+                {(cacheStats.voiceCount > 0 || cacheStats.clipCount > 0) && (
+                  <span className="tabular-nums">
+                    Cache local browser: {cacheStats.voiceCount} voci salvate · {cacheStats.clipCount} fragmente audio
+                  </span>
+                )}
+                <div className="flex flex-wrap items-center gap-3">
+                  {hasNativeRoVoice && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTtsEngine('system');
+                        onNotify('Comutat la vocea nativă română a dispozitivului.');
+                      }}
+                      className="text-xs font-medium text-[#57514b] dark:text-[#c2b9ac] hover:text-[#8b231a] dark:hover:text-[#e26d5c] underline underline-offset-2 cursor-pointer"
+                    >
+                      Comută la vocea telefonului (ro-RO)
+                    </button>
+                  )}
+                  {(cacheStats.voiceCount > 0 || cacheStats.clipCount > 0) && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await clearBrowserTtsCache();
+                        await refreshCacheInfo();
+                        onNotify('Cache-ul audio local a fost golit.');
+                      }}
+                      className="text-xs font-medium text-[#8b231a] dark:text-[#e26d5c] hover:underline cursor-pointer"
+                    >
+                      Golește cache
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -855,16 +878,32 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
             <div className="space-y-1.5 pt-1">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-[#8b231a] dark:text-[#e26d5c] tabular-nums">
                 <span>{ttsProgressMsg}</span>
-                {hasPendingAudio && (
-                  <button
-                    type="button"
-                    onClick={playPendingAudio}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] text-xs font-medium bg-[#8b231a] dark:bg-[#b33929] text-[#fcfbf7] rounded-lg hover:bg-[#6d1912] dark:hover:bg-[#992d1f] cursor-pointer whitespace-nowrap"
-                  >
-                    <Volume2 className="w-3.5 h-3.5" />
-                    <span>Redă audio</span>
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {ttsEngine === 'piper_browser' && hasNativeRoVoice && activeSpeechRequestRef.current && !hasPendingAudio && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const req = activeSpeechRequestRef.current;
+                        stopAudio();
+                        setTtsEngine('system');
+                        if (req) speakWithSystemVoice(req.text, req.lang);
+                      }}
+                      className="px-2.5 py-1 min-h-[32px] text-xs font-medium border border-[#ddd6c8] dark:border-[#38322d] bg-[#f9f6ef] dark:bg-[#221f1c] text-[#1c1917] dark:text-[#f2ede4] rounded-md hover:border-[#8b231a] cursor-pointer whitespace-nowrap"
+                    >
+                      Redă instant (vocea ro-RO)
+                    </button>
+                  )}
+                  {hasPendingAudio && (
+                    <button
+                      type="button"
+                      onClick={playPendingAudio}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] text-xs font-medium bg-[#8b231a] dark:bg-[#b33929] text-[#fcfbf7] rounded-lg hover:bg-[#6d1912] dark:hover:bg-[#992d1f] cursor-pointer whitespace-nowrap"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                      <span>Redă audio</span>
+                    </button>
+                  )}
+                </div>
               </div>
               {ttsProgressPct !== null && (
                 <div className="w-full h-1.5 bg-[#ede7da] dark:bg-[#2a2622] rounded-full overflow-hidden">
