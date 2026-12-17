@@ -21,6 +21,13 @@
     color: #1c1917;
   }
 
+  button,
+  select,
+  input,
+  textarea {
+    touch-action: manipulation;
+  }
+
   ::selection {
     background-color: rgba(139, 35, 26, 0.16);
     color: #1c1917;
@@ -29,6 +36,15 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

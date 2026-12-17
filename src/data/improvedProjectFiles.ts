@@ -533,9 +533,16 @@ const IMPROVED_HTML = `<!DOCTYPE html>
       gap: 16px; padding: 16px 22px; background: var(--paper);
       border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 18px;
     }
+    .brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    .emblem {
+      width: 48px; height: 48px; border-radius: 10px;
+      background: linear-gradient(135deg, #8b231a, #59140e);
+      color: #f9e8c9; border: 2px solid #b08438;
+      display: grid; place-items: center; font-size: 26px; font-weight: bold; flex-shrink: 0;
+    }
     h1 { margin: 0; font-size: 1.65rem; color: var(--accent); }
     .subtitle { margin: 2px 0 0; color: var(--muted); font-size: 0.92rem; }
-    button, select, input[type="range"] { font-family: inherit; font-size: 0.9rem; }
+    button, select, input[type="range"] { font-family: inherit; font-size: 0.9rem; max-width: 100%; }
     button, select {
       border-radius: 8px; border: 1px solid var(--border); padding: 8px 14px;
       background: var(--paper); color: var(--ink); cursor: pointer;
@@ -588,9 +595,12 @@ const IMPROVED_HTML = `<!DOCTYPE html>
 <body>
   <div class="container">
     <header>
-      <div>
-        <h1>Scriptorium Chirilic &amp; Slavon</h1>
-        <p class="subtitle">Transliterare bidirecțională cu decodare contextuală ke/ki/ge/gi, titlo și cifre chirilice</p>
+      <div class="brand">
+        <div class="emblem" aria-hidden="true">Ѫ</div>
+        <div>
+          <h1>Scriptorium Chirilic &amp; Slavon</h1>
+          <p class="subtitle">Transliterare bidirecțională cu decodare contextuală ke/ki/ge/gi, titlo și cifre chirilice</p>
+        </div>
       </div>
       <div class="group">
         <button id="btnSwap">⇄ Interschimbă</button>

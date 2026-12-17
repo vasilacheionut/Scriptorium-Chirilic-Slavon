@@ -1,9 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
+  Keyboard,
   RefreshCw,
+  SlidersHorizontal,
   Square,
   Trash2,
   Volume2
@@ -75,6 +79,8 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
   const [hasServerTTS, setHasServerTTS] = useState<boolean>(false);
   const [serverBaseUrl, setServerBaseUrl] = useState<string>('');
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
+  const [mobileAudioOpen, setMobileAudioOpen] = useState<boolean>(false);
+  const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState<boolean>(false);
 
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const currentAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -348,21 +354,41 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     });
   };
 
+  const activeVoiceSummary = useMemo(() => {
+    if (ttsEngine === 'server' && hasServerTTS) {
+      const found = serverVoices.find((v) => v.id === selectedServerVoice);
+      return found ? found.label.split('—')[0].trim() : selectedServerVoice;
+    }
+    if (ttsEngine === 'piper_browser') {
+      const found = BROWSER_PIPER_VOICES.find((v) => v.id === selectedPiperBrowserVoice);
+      return found ? found.label.split('—')[0].trim() : 'Voce Browser';
+    }
+    return browserVoices[selectedBrowserVoiceIdx]?.name || 'Voce sistem';
+  }, [
+    ttsEngine,
+    hasServerTTS,
+    serverVoices,
+    selectedServerVoice,
+    selectedPiperBrowserVoice,
+    browserVoices,
+    selectedBrowserVoiceIdx
+  ]);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6 min-w-0">
       {/* Workspace Control Deck */}
-      <section className="bg-[#fcfbf7] border border-[#ddd6c8] rounded-xl p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-2">
+      <section className="bg-[#fcfbf7] border border-[#ddd6c8] rounded-xl p-3.5 sm:p-5 space-y-3 sm:space-y-4 min-w-0">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 sm:gap-4 min-w-0">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full lg:w-auto min-w-0">
             <div
               role="group"
               aria-label="Direcție transliterare"
-              className="inline-flex items-center p-1 bg-[#ede7da] rounded-lg border border-[#ddd6c8]"
+              className="grid grid-cols-1 sm:inline-flex w-full sm:w-auto p-1 bg-[#ede7da] rounded-lg border border-[#ddd6c8] gap-1 sm:gap-0"
             >
               <button
                 type="button"
                 onClick={() => setDirection('lat2cyr')}
-                className={`px-4 py-2 text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`w-full sm:w-auto text-center px-3 sm:px-4 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   direction === 'lat2cyr'
                     ? 'bg-[#8b231a] text-[#fcfbf7]'
                     : 'text-[#1c1917] hover:bg-[#e5ddcd]'
@@ -373,7 +399,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
               <button
                 type="button"
                 onClick={() => setDirection('cyr2lat')}
-                className={`px-4 py-2 text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`w-full sm:w-auto text-center px-3 sm:px-4 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   direction === 'cyr2lat'
                     ? 'bg-[#8b231a] text-[#fcfbf7]'
                     : 'text-[#1c1917] hover:bg-[#e5ddcd]'
@@ -386,7 +412,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
             <button
               type="button"
               onClick={handleSwap}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium border border-[#ddd6c8] rounded-lg bg-[#fcfbf7] hover:border-[#8b231a] hover:bg-[#f7f1e7] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-4 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-sm font-medium border border-[#ddd6c8] rounded-lg bg-[#fcfbf7] hover:border-[#8b231a] hover:bg-[#f7f1e7] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               title="Interschimbă textele și inversează direcția"
             >
               <ArrowLeftRight className="w-4 h-4 text-[#8b231a]" />
@@ -394,14 +420,14 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="w-full lg:w-auto min-w-0">
             {direction === 'lat2cyr' ? (
-              <label className="flex items-center gap-2 text-sm text-[#57514b]">
-                <span className="font-medium whitespace-nowrap">Ortografie:</span>
+              <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-sm text-[#57514b] w-full lg:w-auto min-w-0">
+                <span className="font-medium whitespace-nowrap text-xs sm:text-sm">Ortografie:</span>
                 <select
                   value={orthoStyle}
                   onChange={(e) => setOrthoStyle(e.target.value as OrthoStyle)}
-                  className="px-3 py-2 text-sm bg-[#fcfbf7] text-[#1c1917] border border-[#ddd6c8] rounded-lg focus-visible:outline-2 focus-visible:outline-[#8b231a]"
+                  className="w-full sm:w-auto min-w-0 max-w-full px-3 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm bg-[#fcfbf7] text-[#1c1917] border border-[#ddd6c8] rounded-lg focus-visible:outline-2 focus-visible:outline-[#8b231a]"
                 >
                   <option value="clasic">Chirilică Românească Clasică (Coresi / Sec. XVII)</option>
                   <option value="slavon">Stil Slavon / Arhaic (ѡ, і, ѧ, ѫ, ъ final)</option>
@@ -409,12 +435,14 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                 </select>
               </label>
             ) : (
-              <label className="flex items-center gap-2 text-sm text-[#57514b]">
-                <span className="font-medium whitespace-nowrap">Recenzie decodare:</span>
+              <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-sm text-[#57514b] w-full lg:w-auto min-w-0">
+                <span className="font-medium whitespace-nowrap text-xs sm:text-sm">
+                  Recenzie decodare:
+                </span>
                 <select
                   value={decodeMode}
                   onChange={(e) => setDecodeMode(e.target.value as DecodeMode)}
-                  className="px-3 py-2 text-sm bg-[#fcfbf7] text-[#1c1917] border border-[#ddd6c8] rounded-lg focus-visible:outline-2 focus-visible:outline-[#8b231a]"
+                  className="w-full sm:w-auto min-w-0 max-w-full px-3 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm bg-[#fcfbf7] text-[#1c1917] border border-[#ddd6c8] rounded-lg focus-visible:outline-2 focus-visible:outline-[#8b231a]"
                 >
                   <option value="romanian">Chirilică Românească (ке→che, ге→ghe)</option>
                   <option value="slavonic">Slavonă Bisericească (ке→ce, titlo extins)</option>
@@ -425,40 +453,66 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
         </div>
 
         {/* Archival Examples Strip */}
-        <div className="pt-3 border-t border-[#e8e2d5] flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium text-[#6b655e] mr-1 whitespace-nowrap">
+        <div className="pt-2.5 sm:pt-3 border-t border-[#e8e2d5] flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 min-w-0">
+          <span className="text-xs sm:text-sm font-medium text-[#6b655e] whitespace-nowrap shrink-0">
             Texte de probă:
           </span>
-          {EXAMPLES.map((ex) => (
-            <button
-              key={ex.id}
-              type="button"
-              onClick={() => {
-                setDirection(ex.direction);
-                if (ex.decodeMode) setDecodeMode(ex.decodeMode);
-                setInputText(ex.text);
-                setSelectedToken(null);
-              }}
-              title={ex.sourceInfo}
-              className="px-3 py-1.5 text-sm border border-[#ddd6c8] rounded-lg bg-[#f9f6ef] hover:border-[#8b231a] hover:bg-[#f4ece0] text-[#1c1917] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {ex.label}
-            </button>
-          ))}
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0 sm:flex-wrap sm:overflow-visible w-full min-w-0">
+            {EXAMPLES.map((ex) => (
+              <button
+                key={ex.id}
+                type="button"
+                onClick={() => {
+                  setDirection(ex.direction);
+                  if (ex.decodeMode) setDecodeMode(ex.decodeMode);
+                  setInputText(ex.text);
+                  setSelectedToken(null);
+                }}
+                title={ex.sourceInfo}
+                className="px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs sm:text-sm border border-[#ddd6c8] rounded-lg bg-[#f9f6ef] hover:border-[#8b231a] hover:bg-[#f4ece0] text-[#1c1917] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {ex.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Audio & Voice Controls */}
-        <div className="pt-3 border-t border-[#e8e2d5] space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-3 text-sm text-[#57514b]">
-              <label className="flex items-center gap-2">
-                <span className="font-medium whitespace-nowrap">Motor vocal:</span>
+        <div className="pt-2.5 sm:pt-3 border-t border-[#e8e2d5] space-y-3 min-w-0">
+          {/* Mobile compact toggle header */}
+          <button
+            type="button"
+            onClick={() => setMobileAudioOpen((prev) => !prev)}
+            aria-expanded={mobileAudioOpen}
+            className="sm:hidden w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[44px] text-sm bg-[#f9f6ef] border border-[#ddd6c8] rounded-lg text-[#1c1917] cursor-pointer"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <SlidersHorizontal className="w-4 h-4 text-[#8b231a] shrink-0" />
+              <span className="font-medium truncate">
+                Voce: {activeVoiceSummary} · {speechRate.toFixed(2)}×
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-[#8b231a] shrink-0">
+              <span>{mobileAudioOpen ? 'Ascunde' : 'Setări'}</span>
+              {mobileAudioOpen ? (
+                <ChevronUp className="w-4 h-4" />
+              ) : (
+                <ChevronDown className="w-4 h-4" />
+              )}
+            </span>
+          </button>
+
+          <div className={`${mobileAudioOpen ? 'block' : 'hidden'} sm:block space-y-3 min-w-0`}>
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4 min-w-0">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 sm:gap-3 text-sm text-[#57514b] w-full lg:w-auto min-w-0">
+              <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 w-full sm:w-auto min-w-0">
+                <span className="font-medium whitespace-nowrap text-xs sm:text-sm">Motor vocal:</span>
                 <select
                   value={ttsEngine}
                   onChange={(e) =>
                     setTtsEngine(e.target.value as 'server' | 'piper_browser' | 'system')
                   }
-                  className="px-2.5 py-1.5 text-sm bg-[#fcfbf7] text-[#1c1917] border border-[#ddd6c8] rounded-lg font-medium"
+                  className="w-full sm:w-auto min-w-0 max-w-full px-2.5 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm bg-[#fcfbf7] text-[#1c1917] border border-[#ddd6c8] rounded-lg font-medium"
                 >
                   <option value="piper_browser">
                     Voci Românești în Browser (Piper Neural — fără server)
@@ -473,12 +527,12 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
               </label>
 
               {ttsEngine === 'piper_browser' && (
-                <label className="flex items-center gap-2">
-                  <span>Voce română:</span>
+                <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 w-full sm:w-auto min-w-0">
+                  <span className="whitespace-nowrap text-xs sm:text-sm">Voce română:</span>
                   <select
                     value={selectedPiperBrowserVoice}
                     onChange={(e) => setSelectedPiperBrowserVoice(e.target.value)}
-                    className="px-2.5 py-1.5 text-sm bg-[#fcfbf7] text-[#1c1917] border border-[#ddd6c8] rounded-lg"
+                    className="w-full sm:w-auto min-w-0 max-w-full px-2.5 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm bg-[#fcfbf7] text-[#1c1917] border border-[#ddd6c8] rounded-lg"
                   >
                     {BROWSER_PIPER_VOICES.filter((v) => v.lang === 'ro').map((v) => {
                       const isCached = cachedPiperVoices.includes(v.id);
@@ -493,12 +547,12 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
               )}
 
               {ttsEngine === 'server' && hasServerTTS && (
-                <label className="flex items-center gap-2">
-                  <span>Voce server:</span>
+                <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 w-full sm:w-auto min-w-0">
+                  <span className="whitespace-nowrap text-xs sm:text-sm">Voce server:</span>
                   <select
                     value={selectedServerVoice}
                     onChange={(e) => setSelectedServerVoice(e.target.value)}
-                    className="px-2.5 py-1.5 text-sm bg-[#fcfbf7] text-[#1c1917] border border-[#ddd6c8] rounded-lg"
+                    className="w-full sm:w-auto min-w-0 max-w-full px-2.5 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm bg-[#fcfbf7] text-[#1c1917] border border-[#ddd6c8] rounded-lg"
                   >
                     {serverVoices.map((v) => (
                       <option key={v.id} value={v.id}>
@@ -510,12 +564,12 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
               )}
 
               {ttsEngine === 'system' && (
-                <label className="flex items-center gap-2">
-                  <span>Voce sistem:</span>
+                <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 w-full sm:w-auto min-w-0">
+                  <span className="whitespace-nowrap text-xs sm:text-sm">Voce sistem:</span>
                   <select
                     value={selectedBrowserVoiceIdx}
                     onChange={(e) => setSelectedBrowserVoiceIdx(Number(e.target.value))}
-                    className="px-2.5 py-1.5 text-sm bg-[#fcfbf7] text-[#1c1917] border border-[#ddd6c8] rounded-lg max-w-[230px]"
+                    className="w-full sm:w-auto min-w-0 max-w-full px-2.5 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm bg-[#fcfbf7] text-[#1c1917] border border-[#ddd6c8] rounded-lg sm:max-w-[230px]"
                   >
                     {browserVoices.length === 0 ? (
                       <option value={0}>Voce implicită browser</option>
@@ -530,44 +584,46 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                 </label>
               )}
 
-              {!hasServerTTS && (
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                {!hasServerTTS && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await checkServerTTS('http://127.0.0.1:8000');
+                      if (ok) {
+                        onNotify('Conectat la serverul Python de pe PC (http://127.0.0.1:8000).');
+                      } else {
+                        onNotify(
+                          'Serverul PC nu a răspuns pe http://127.0.0.1:8000 (verifică start.sh și versiunea cu CORS din Audit & Cod).'
+                        );
+                      }
+                    }}
+                    className="flex-1 sm:flex-none px-3 py-2 min-h-[42px] sm:min-h-0 text-xs font-medium border border-[#ddd6c8] rounded-lg bg-[#f9f6ef] hover:border-[#8b231a] text-[#1c1917] cursor-pointer whitespace-nowrap shrink-0"
+                    title="Conectează aplicația live la server.py pornit pe calculatorul tău"
+                  >
+                    Conectează server PC
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  onClick={async () => {
-                    const ok = await checkServerTTS('http://127.0.0.1:8000');
-                    if (ok) {
-                      onNotify('Conectat la serverul Python de pe PC (http://127.0.0.1:8000).');
-                    } else {
-                      onNotify(
-                        'Serverul PC nu a răspuns pe http://127.0.0.1:8000 (verifică start.sh și versiunea cu CORS din Audit & Cod).'
-                      );
-                    }
+                  onClick={() => {
+                    checkServerTTS(serverBaseUrl || undefined);
+                    loadBrowserVoices();
+                    refreshCachedPiperVoices();
+                    onNotify('Lista vocilor a fost reîmprospătată.');
                   }}
-                  className="px-3 py-1.5 text-xs font-medium border border-[#ddd6c8] rounded-lg bg-[#f9f6ef] hover:border-[#8b231a] text-[#1c1917] cursor-pointer whitespace-nowrap shrink-0"
-                  title="Conectează aplicația live la server.py pornit pe calculatorul tău"
+                  className="p-2.5 sm:p-2 min-w-[42px] min-h-[42px] sm:min-w-0 sm:min-h-0 grid place-items-center border border-[#ddd6c8] rounded-lg hover:border-[#8b231a] bg-[#fcfbf7] cursor-pointer shrink-0"
+                  title="Reîncarcă vocile disponibile"
+                  aria-label="Reîncarcă vocile disponibile"
                 >
-                  Conectează server PC
+                  <RefreshCw className="w-4 h-4 text-[#57514b]" />
                 </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  checkServerTTS(serverBaseUrl || undefined);
-                  loadBrowserVoices();
-                  refreshCachedPiperVoices();
-                  onNotify('Lista vocilor a fost reîmprospătată.');
-                }}
-                className="p-2 border border-[#ddd6c8] rounded-lg hover:border-[#8b231a] bg-[#fcfbf7] cursor-pointer"
-                title="Reîncarcă vocile disponibile"
-                aria-label="Reîncarcă vocile disponibile"
-              >
-                <RefreshCw className="w-4 h-4 text-[#57514b]" />
-              </button>
+              </div>
             </div>
 
-            <label className="flex items-center gap-3 text-sm text-[#57514b]">
-              <span className="whitespace-nowrap tabular-nums">
+            <label className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 text-sm text-[#57514b] w-full lg:w-auto pt-1 sm:pt-0">
+              <span className="whitespace-nowrap tabular-nums text-xs sm:text-sm">
                 Viteză citire: <strong className="text-[#1c1917]">{speechRate.toFixed(2)}×</strong>
               </span>
               <input
@@ -577,9 +633,10 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                 step="0.05"
                 value={speechRate}
                 onChange={(e) => setSpeechRate(parseFloat(e.target.value))}
-                className="accent-[#8b231a] cursor-pointer"
+                className="w-full sm:w-36 h-6 accent-[#8b231a] cursor-pointer"
               />
             </label>
+          </div>
           </div>
 
           {ttsProgressMsg && (
@@ -591,11 +648,11 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
       </section>
 
       {/* Dual Manuscript Panels */}
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 items-stretch min-w-0">
         {/* Left Panel */}
-        <div className="bg-[#fcfbf7] border border-[#ddd6c8] rounded-xl flex flex-col overflow-hidden">
-          <div className="px-4 py-3 bg-[#ede7da] border-b border-[#ddd6c8] flex items-center justify-between gap-3">
-            <h2 className="font-[var(--font-display)] text-xl font-semibold text-[#8b231a] m-0">
+        <div className="bg-[#fcfbf7] border border-[#ddd6c8] rounded-xl flex flex-col overflow-hidden min-w-0">
+          <div className="px-3.5 sm:px-4 py-2.5 sm:py-3 bg-[#ede7da] border-b border-[#ddd6c8] flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-[var(--font-display)] text-lg sm:text-xl font-semibold text-[#8b231a] m-0">
               {direction === 'lat2cyr'
                 ? 'Text în Română (Alfabet Latin)'
                 : 'Text în Chirilică / Slavonă'}
@@ -614,15 +671,15 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                 ? 'Scrie sau lipește aici textul în limba română...'
                 : 'Lipește aici textul chirilic sau slavon pentru descifrare...'
             }
-            className="w-full min-h-[290px] flex-1 p-5 text-[1.15rem] leading-[1.7] bg-[#fcfbf7] text-[#1c1917] border-0 resize-y focus:outline-none"
+            className="w-full min-h-[190px] sm:min-h-[290px] flex-1 p-3.5 sm:p-5 text-base sm:text-[1.15rem] leading-[1.65] sm:leading-[1.7] bg-[#fcfbf7] text-[#1c1917] border-0 resize-y focus:outline-none"
           />
 
-          <div className="px-4 py-3 bg-[#f6f1e6] border-t border-[#ddd6c8] flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="px-3.5 sm:px-4 py-2.5 sm:py-3 bg-[#f6f1e6] border-t border-[#ddd6c8] flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
               <button
                 type="button"
                 onClick={() => speakText(inputText, leftLangMode)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium border border-[#ddd6c8] rounded-lg bg-[#fcfbf7] hover:border-[#8b231a] cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[42px] sm:min-h-0 text-sm font-medium border border-[#ddd6c8] rounded-lg bg-[#fcfbf7] hover:border-[#8b231a] cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Volume2 className="w-4 h-4 text-[#8b231a]" />
                 <span>Ascultă</span>
@@ -631,7 +688,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                 value={leftLangMode}
                 onChange={(e) => setLeftLangMode(e.target.value as 'ro' | 'slav')}
                 aria-label="Mod pronunție casetă stânga"
-                className="px-2.5 py-2 text-sm bg-[#fcfbf7] border border-[#ddd6c8] rounded-lg"
+                className="min-w-0 max-w-full flex-1 sm:flex-none px-2.5 py-2 min-h-[42px] sm:min-h-0 text-sm bg-[#fcfbf7] border border-[#ddd6c8] rounded-lg"
               >
                 <option value="ro">Română (fonetic automat)</option>
                 <option value="slav">Slavă / Rusă (aproximare)</option>
@@ -640,7 +697,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                 <button
                   type="button"
                   onClick={stopAudio}
-                  className="inline-flex items-center gap-1 px-3 py-2 text-sm border border-[#8b231a] text-[#8b231a] rounded-lg bg-[#fcfbf7] cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center justify-center gap-1 px-3 py-2 min-h-[42px] sm:min-h-0 text-sm border border-[#8b231a] text-[#8b231a] rounded-lg bg-[#fcfbf7] cursor-pointer whitespace-nowrap shrink-0"
                   title="Oprește redarea"
                 >
                   <Square className="w-3.5 h-3.5" />
@@ -649,11 +706,11 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => handleCopy(inputText, 'Textul sursă a fost copiat.')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm border border-[#ddd6c8] rounded-lg bg-[#fcfbf7] hover:border-[#8b231a] cursor-pointer whitespace-nowrap shrink-0"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[42px] sm:min-h-0 text-sm border border-[#ddd6c8] rounded-lg bg-[#fcfbf7] hover:border-[#8b231a] cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Copy className="w-4 h-4" />
                 <span>Copiază</span>
@@ -665,7 +722,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                   setInputText('');
                   setSelectedToken(null);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm border border-[#ddd6c8] rounded-lg bg-[#fcfbf7] hover:border-[#8b231a] text-[#57514b] cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-w-[44px] min-h-[42px] sm:min-w-0 sm:min-h-0 text-sm border border-[#ddd6c8] rounded-lg bg-[#fcfbf7] hover:border-[#8b231a] text-[#57514b] cursor-pointer whitespace-nowrap shrink-0"
                 title="Șterge textul"
                 aria-label="Șterge textul"
               >
@@ -676,22 +733,22 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
         </div>
 
         {/* Right Panel */}
-        <div className="bg-[#fcfbf7] border border-[#ddd6c8] rounded-xl flex flex-col overflow-hidden">
-          <div className="px-4 py-3 bg-[#ede7da] border-b border-[#ddd6c8] flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-[var(--font-display)] text-xl font-semibold text-[#8b231a] m-0">
+        <div className="bg-[#fcfbf7] border border-[#ddd6c8] rounded-xl flex flex-col overflow-hidden min-w-0">
+          <div className="px-3.5 sm:px-4 py-2.5 sm:py-3 bg-[#ede7da] border-b border-[#ddd6c8] flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-[var(--font-display)] text-lg sm:text-xl font-semibold text-[#8b231a] m-0">
               {direction === 'lat2cyr'
                 ? 'Rezultat în Chirilică Românească'
                 : 'Rezultat Transliterat în Română'}
             </h2>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto justify-between sm:justify-end">
               <span className="text-xs text-[#6b655e] tabular-nums whitespace-nowrap">
                 {stats.rightWords} cuvinte · {stats.rightChars} caractere
               </span>
-              <div className="inline-flex p-0.5 bg-[#e3dccb] rounded-md border border-[#d4cbb7]">
+              <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto p-0.5 bg-[#e3dccb] rounded-md border border-[#d4cbb7]">
                 <button
                   type="button"
                   onClick={() => setOutputView('text')}
-                  className={`px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`px-2.5 py-1.5 sm:py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap text-center ${
                     outputView === 'text'
                       ? 'bg-[#fcfbf7] text-[#1c1917]'
                       : 'text-[#57514b] hover:text-[#1c1917]'
@@ -702,7 +759,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setOutputView('interlinear')}
-                  className={`px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`px-2.5 py-1.5 sm:py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap text-center ${
                     outputView === 'interlinear'
                       ? 'bg-[#fcfbf7] text-[#1c1917]'
                       : 'text-[#57514b] hover:text-[#1c1917]'
@@ -719,16 +776,16 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
               readOnly
               value={outputText}
               placeholder="Rezultatul transliterării apare automat aici..."
-              className="w-full min-h-[290px] flex-1 p-5 text-[1.15rem] leading-[1.7] bg-[#f9f6ef] text-[#1c1917] border-0 resize-y focus:outline-none"
+              className="w-full min-h-[190px] sm:min-h-[290px] flex-1 p-3.5 sm:p-5 text-base sm:text-[1.15rem] leading-[1.65] sm:leading-[1.7] bg-[#f9f6ef] text-[#1c1917] border-0 resize-y focus:outline-none"
             />
           ) : (
-            <div className="min-h-[290px] flex-1 p-5 bg-[#f9f6ef] overflow-y-auto max-h-[420px] flex flex-col justify-between gap-4">
+            <div className="min-h-[190px] sm:min-h-[290px] flex-1 p-3.5 sm:p-5 bg-[#f9f6ef] overflow-y-auto max-h-[380px] sm:max-h-[420px] flex flex-col justify-between gap-4">
               {interlinearTokens.length === 0 ? (
                 <p className="text-[#6b655e] text-base">
                   Introdu text în stânga pentru a vedea corespondența cuvânt cu cuvânt.
                 </p>
               ) : (
-                <div className="flex flex-wrap items-start gap-x-3 gap-y-4">
+                <div className="flex flex-wrap items-start gap-2 sm:gap-x-3 sm:gap-y-4">
                   {interlinearTokens.map((tok) => {
                     if (!tok.isWord) return null;
                     const hasNote = Boolean(tok.titloEntry || tok.cyrillicNumber !== null);
@@ -738,7 +795,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                         key={tok.id}
                         type="button"
                         onClick={() => setSelectedToken(isSelected ? null : tok)}
-                        className={`text-left px-2.5 py-1.5 rounded-lg border transition-colors cursor-pointer ${
+                        className={`text-left px-2.5 py-2 sm:py-1.5 min-h-[44px] rounded-lg border transition-colors cursor-pointer ${
                           isSelected
                             ? 'border-[#8b231a] bg-[#f3e8e5]'
                             : hasNote
@@ -794,12 +851,12 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
             </div>
           )}
 
-          <div className="px-4 py-3 bg-[#f6f1e6] border-t border-[#ddd6c8] flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="px-3.5 sm:px-4 py-2.5 sm:py-3 bg-[#f6f1e6] border-t border-[#ddd6c8] flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
               <button
                 type="button"
                 onClick={() => speakText(outputText, rightLangMode)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium border border-[#ddd6c8] rounded-lg bg-[#fcfbf7] hover:border-[#8b231a] cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[42px] sm:min-h-0 text-sm font-medium border border-[#ddd6c8] rounded-lg bg-[#fcfbf7] hover:border-[#8b231a] cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Volume2 className="w-4 h-4 text-[#8b231a]" />
                 <span>Ascultă</span>
@@ -808,7 +865,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                 value={rightLangMode}
                 onChange={(e) => setRightLangMode(e.target.value as 'ro' | 'slav')}
                 aria-label="Mod pronunție casetă dreapta"
-                className="px-2.5 py-2 text-sm bg-[#fcfbf7] border border-[#ddd6c8] rounded-lg"
+                className="min-w-0 max-w-full flex-1 sm:flex-none px-2.5 py-2 min-h-[42px] sm:min-h-0 text-sm bg-[#fcfbf7] border border-[#ddd6c8] rounded-lg"
               >
                 <option value="ro">Română (fonetic automat)</option>
                 <option value="slav">Slavă / Rusă (aproximare)</option>
@@ -817,7 +874,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                 <button
                   type="button"
                   onClick={stopAudio}
-                  className="inline-flex items-center gap-1 px-3 py-2 text-sm border border-[#8b231a] text-[#8b231a] rounded-lg bg-[#fcfbf7] cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center justify-center gap-1 px-3 py-2 min-h-[42px] sm:min-h-0 text-sm border border-[#8b231a] text-[#8b231a] rounded-lg bg-[#fcfbf7] cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Square className="w-3.5 h-3.5" />
                   <span>Oprește</span>
@@ -825,11 +882,11 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={handleExportTxt}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm border border-[#ddd6c8] rounded-lg bg-[#fcfbf7] hover:border-[#8b231a] cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 min-h-[42px] sm:min-h-0 text-sm border border-[#ddd6c8] rounded-lg bg-[#fcfbf7] hover:border-[#8b231a] cursor-pointer whitespace-nowrap shrink-0"
                 title="Descarcă textul și rezultatul în format .txt"
               >
                 <Download className="w-4 h-4" />
@@ -838,7 +895,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
               <button
                 type="button"
                 onClick={() => handleCopy(outputText, 'Rezultatul a fost copiat.')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium bg-[#8b231a] text-[#fcfbf7] rounded-lg hover:bg-[#6d1912] cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 min-h-[42px] sm:min-h-0 text-sm font-medium bg-[#8b231a] text-[#fcfbf7] rounded-lg hover:bg-[#6d1912] cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Copy className="w-4 h-4" />
                 <span>Copiază rezultatul</span>
@@ -849,26 +906,41 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
       </section>
 
       {/* Virtual Old Cyrillic Keyboard */}
-      <section className="bg-[#fcfbf7] border border-[#ddd6c8] rounded-xl p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <section className="bg-[#fcfbf7] border border-[#ddd6c8] rounded-xl p-3.5 sm:p-5 space-y-3 sm:space-y-4">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-3">
           <div>
-            <h3 className="font-[var(--font-display)] text-xl font-semibold text-[#8b231a] m-0">
+            <h3 className="font-[var(--font-display)] text-lg sm:text-xl font-semibold text-[#8b231a] m-0">
               Tastatură Virtuală — Caractere Chirilice Vechi și Semne Titlo
             </h3>
-            <p className="text-sm text-[#6b655e] mt-0.5 mb-0">
+            <p className="text-xs sm:text-sm text-[#6b655e] mt-0.5 mb-0">
               Apasă pe orice literă pentru a o insera la poziția cursorului în caseta din stânga.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setIsUpper((v) => !v)}
-            className="px-4 py-2 text-sm font-medium border border-[#ddd6c8] rounded-lg bg-[#f9f6ef] hover:border-[#8b231a] cursor-pointer whitespace-nowrap shrink-0"
-          >
-            {isUpper ? 'Comută la minuscule' : 'Comută la majuscule'}
-          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileKeyboardOpen((prev) => !prev)}
+              aria-expanded={mobileKeyboardOpen}
+              className="sm:hidden flex-1 inline-flex items-center justify-center gap-2 px-3.5 py-2 min-h-[42px] text-sm font-medium border border-[#8b231a] rounded-lg bg-[#f9f6ef] text-[#8b231a] cursor-pointer whitespace-nowrap"
+            >
+              <Keyboard className="w-4 h-4" />
+              <span>{mobileKeyboardOpen ? 'Ascunde tastatura' : 'Arată tastatura chirilică'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsUpper((v) => !v)}
+              className={`${
+                mobileKeyboardOpen ? 'inline-flex' : 'hidden'
+              } sm:inline-flex items-center justify-center px-4 py-2 min-h-[42px] sm:min-h-0 text-sm font-medium border border-[#ddd6c8] rounded-lg bg-[#f9f6ef] hover:border-[#8b231a] cursor-pointer whitespace-nowrap shrink-0`}
+            >
+              {isUpper ? 'Comută la minuscule' : 'Comută la majuscule'}
+            </button>
+          </div>
         </div>
 
-        <div className="space-y-3">
+        <div className={`${mobileKeyboardOpen ? 'block' : 'hidden'} sm:block space-y-3`}>
           <div>
             <div className="text-xs font-medium text-[#6b655e] mb-2">
               Litere specifice chirilicei românești, slavone și semne diacritice (Titlo ◌҃, Mii ҂)
@@ -889,7 +961,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                           ? 'Semn de mii pentru cifre chirilice'
                           : `Inserează ${disp}`
                     }
-                    className="min-w-[40px] h-10 px-2 text-lg font-medium bg-[#f9f6ef] border border-[#ddd6c8] rounded-lg hover:bg-[#8b231a] hover:text-[#fcfbf7] hover:border-[#8b231a] transition-colors cursor-pointer"
+                    className="min-w-[44px] h-11 sm:min-w-[40px] sm:h-10 px-2 text-lg font-medium bg-[#f9f6ef] border border-[#ddd6c8] rounded-lg hover:bg-[#8b231a] hover:text-[#fcfbf7] hover:border-[#8b231a] transition-colors cursor-pointer"
                   >
                     {label}
                   </button>
@@ -911,7 +983,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                     type="button"
                     onClick={() => insertCharAtCursor(ch)}
                     title={`Inserează ${disp}`}
-                    className="min-w-[40px] h-10 px-2 text-lg font-medium bg-[#f9f6ef] border border-[#ddd6c8] rounded-lg hover:bg-[#8b231a] hover:text-[#fcfbf7] hover:border-[#8b231a] transition-colors cursor-pointer"
+                    className="min-w-[44px] h-11 sm:min-w-[40px] sm:h-10 px-2 text-lg font-medium bg-[#f9f6ef] border border-[#ddd6c8] rounded-lg hover:bg-[#8b231a] hover:text-[#fcfbf7] hover:border-[#8b231a] transition-colors cursor-pointer"
                   >
                     {disp}
                   </button>
@@ -920,6 +992,46 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
             </div>
           </div>
         </div>
+      </section>
+
+      {/* Educational Reference Cards (Restored & Upgraded) */}
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-5">
+        <article className="bg-[#fcfbf7] border border-[#ddd6c8] rounded-xl p-4 sm:p-5 space-y-2">
+          <h4 className="font-[var(--font-display)] text-lg font-semibold text-[#8b231a] m-0">
+            1. Română în Chirilică
+          </h4>
+          <p className="text-sm text-[#3d3128] m-0 leading-relaxed">
+            Textele românești dintre secolele XVI–XIX foloseau alfabetul chirilic adaptat foneticii
+            noastre: <strong>ъ</strong> pentru <em>ă</em>, <strong>ѫ/ꙟ</strong> pentru <em>î/â</em>,{' '}
+            <strong>ѣ</strong> pentru <em>ea</em>, <strong>ц</strong> pentru <em>ț</em>,{' '}
+            <strong>ч</strong> pentru <em>ce/ci</em> și <strong>ке/ки/ге/ги</strong> pentru{' '}
+            <em>che/chi/ghe/ghi</em>.
+          </p>
+        </article>
+
+        <article className="bg-[#fcfbf7] border border-[#ddd6c8] rounded-xl p-4 sm:p-5 space-y-2">
+          <h4 className="font-[var(--font-display)] text-lg font-semibold text-[#8b231a] m-0">
+            2. Descifrare Slavonă, Titlo &amp; Cifre
+          </h4>
+          <p className="text-sm text-[#3d3128] m-0 leading-relaxed">
+            În modul <strong>Chirilică / Slavonă → Română</strong>, aplicația recunoaște literele
+            arhaice (<strong>ѣ, ѧ, ѫ, ꙋ, ѡ, ѿ, ѕ, ѯ, ѱ, ѳ, ѵ</strong>), abrevierile cu{' '}
+            <em>titlo</em> (ex. <strong>іи҃съ</strong> → Iisus, <strong>цр҃ствіе</strong> →
+            împărăție) și cifrele chirilice din fila dedicată.
+          </p>
+        </article>
+
+        <article className="bg-[#fcfbf7] border border-[#ddd6c8] rounded-xl p-4 sm:p-5 space-y-2">
+          <h4 className="font-[var(--font-display)] text-lg font-semibold text-[#8b231a] m-0">
+            3. Voci Românești Online &amp; Offline
+          </h4>
+          <p className="text-sm text-[#3d3128] m-0 leading-relaxed">
+            Poți asculta textele direct în browser cu vocile neurale românești (<strong>Mihai,
+            Liana, Raluca, Sanda, Lili</strong>) fără niciun server, sau poți conecta serverul
+            Python de pe calculator (<code>http://127.0.0.1:8000</code>) pentru{' '}
+            <strong>Alina &amp; Emil</strong>.
+          </p>
+        </article>
       </section>
     </div>
   );
