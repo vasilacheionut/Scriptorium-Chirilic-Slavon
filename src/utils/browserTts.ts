@@ -5,7 +5,12 @@ export interface BrowserPiperVoice {
   label: string;
   lang: 'ro' | 'slav';
   sizeHint: string;
-  onnxUrl: string;
+  urls: string[];
+}
+
+export interface BrowserTtsCacheStats {
+  voiceCount: number;
+  clipCount: number;
 }
 
 interface PiperModelConfig {
@@ -19,54 +24,78 @@ interface PiperModelConfig {
   speaker_id_map?: Record<string, number>;
 }
 
+const BASE_PATH =
+  typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL
+    ? import.meta.env.BASE_URL
+    : './';
+
+function localVoiceUrls(filename: string): string[] {
+  const normalizedBase = BASE_PATH.endsWith('/') ? BASE_PATH : `${BASE_PATH}/`;
+  return [`${normalizedBase}voci/${filename}`];
+}
+
 export const BROWSER_PIPER_VOICES: BrowserPiperVoice[] = [
   {
     id: 'ro_RO-mihai-medium',
     label: 'Mihai — Română (Masculin)',
     lang: 'ro',
-    sizeHint: '~60 MB',
-    onnxUrl:
+    sizeHint: '~63 MB · Rapid',
+    urls: [
+      ...localVoiceUrls('ro_RO-mihai-medium.onnx'),
+      'https://huggingface.co/rhasspy/piper-voices/resolve/main/ro/ro_RO/mihai/medium/ro_RO-mihai-medium.onnx',
       'https://huggingface.co/diffusionstudio/piper-voices/resolve/main/ro/ro_RO/mihai/medium/ro_RO-mihai-medium.onnx'
+    ]
   },
   {
-    id: 'ro_RO-liana-high',
-    label: 'Liana — Română (Feminin High)',
+    id: 'ro_RO-liana-medium',
+    label: 'Liana — Română (Feminin)',
     lang: 'ro',
-    sizeHint: '~114 MB',
-    onnxUrl:
-      'https://huggingface.co/eduardem/piper-liana-romanian/resolve/main/voices/liana-high/ro_RO-liana-high.onnx'
+    sizeHint: '~63 MB · Rapid',
+    urls: [
+      ...localVoiceUrls('ro_RO-liana-medium.onnx'),
+      'https://huggingface.co/eduardem/piper-liana-romanian/resolve/main/voices/liana-medium/ro_RO-liana-medium.onnx'
+    ]
+  },
+  {
+    id: 'ro_RO-sanda-medium',
+    label: 'Sanda — Română (Feminin)',
+    lang: 'ro',
+    sizeHint: '~63 MB · Rapid',
+    urls: [
+      ...localVoiceUrls('ro_RO-sanda-medium.onnx'),
+      'https://huggingface.co/eduardem/piper-tts-romanian/resolve/main/voices/sanda/ro_RO-sanda-medium.onnx'
+    ]
+  },
+  {
+    id: 'ro_RO-lili-medium',
+    label: 'Lili — Română (Feminin)',
+    lang: 'ro',
+    sizeHint: '~63 MB · Rapid',
+    urls: [
+      ...localVoiceUrls('ro_RO-lili-medium.onnx'),
+      'https://huggingface.co/eduardem/piper-tts-romanian/resolve/main/voices/lili/ro_RO-lili-medium.onnx'
+    ]
   },
   {
     id: 'ro_RO-raluca-high',
     label: 'Raluca — Română (Feminin High)',
     lang: 'ro',
-    sizeHint: '~114 MB',
-    onnxUrl:
+    sizeHint: '~114 MB · High',
+    urls: [
+      ...localVoiceUrls('ro_RO-raluca-high.onnx'),
       'https://huggingface.co/eduardem/piper-tts-romanian/resolve/main/voices/raluca/ro_RO-raluca-high.onnx'
-  },
-  {
-    id: 'ro_RO-sanda-high',
-    label: 'Sanda — Română (Feminin High)',
-    lang: 'ro',
-    sizeHint: '~114 MB',
-    onnxUrl:
-      'https://huggingface.co/eduardem/piper-tts-romanian/resolve/main/voices/sanda-high/ro_RO-sanda-high.onnx'
-  },
-  {
-    id: 'ro_RO-lili-high',
-    label: 'Lili — Română (Feminin High)',
-    lang: 'ro',
-    sizeHint: '~114 MB',
-    onnxUrl:
-      'https://huggingface.co/eduardem/piper-tts-romanian/resolve/main/voices/lili-high/ro_RO-lili-high.onnx'
+    ]
   },
   {
     id: 'ru_RU-dmitri-medium',
     label: 'Dmitry — Slavă / Rusă (Masculin)',
     lang: 'slav',
     sizeHint: '~60 MB',
-    onnxUrl:
+    urls: [
+      ...localVoiceUrls('ru_RU-dmitri-medium.onnx'),
+      'https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium.onnx',
       'https://huggingface.co/diffusionstudio/piper-voices/resolve/main/ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium.onnx'
+    ]
   }
 ];
 
@@ -136,18 +165,18 @@ export function isOpfsAvailable(): boolean {
   );
 }
 
-async function getPiperOpfsDir(create = false): Promise<FileSystemDirectoryHandle | null> {
+async function getOpfsSubdir(name: string, create = false): Promise<FileSystemDirectoryHandle | null> {
   if (!isOpfsAvailable()) return null;
   try {
     const root = await navigator.storage.getDirectory();
-    return await root.getDirectoryHandle('piper', { create });
+    return await root.getDirectoryHandle(name, { create });
   } catch {
     return null;
   }
 }
 
 export async function getCachedBrowserVoiceIds(): Promise<string[]> {
-  const dir = await getPiperOpfsDir(false);
+  const dir = await getOpfsSubdir('piper', false);
   if (!dir) return [];
   const cached: string[] = [];
   try {
@@ -171,6 +200,93 @@ export async function getCachedBrowserVoiceIds(): Promise<string[]> {
   return cached;
 }
 
+export async function getBrowserTtsCacheStats(): Promise<BrowserTtsCacheStats> {
+  const voices = await getCachedBrowserVoiceIds();
+  let clipCount = 0;
+  const clipDir = await getOpfsSubdir('piper_clips', false);
+  if (clipDir) {
+    try {
+      const entries = (clipDir as unknown as { keys: () => AsyncIterable<string> }).keys();
+      for await (const name of entries) {
+        if (name.endsWith('.wav')) clipCount++;
+      }
+    } catch {
+      // Ignore
+    }
+  }
+  return { voiceCount: voices.length, clipCount };
+}
+
+export async function clearBrowserTtsCache(): Promise<void> {
+  memoryFileCache.clear();
+  if (cachedSessionState?.session?.release) {
+    await cachedSessionState.session.release().catch(() => {});
+  }
+  cachedSessionState = null;
+
+  if (!isOpfsAvailable()) return;
+  try {
+    const root = await navigator.storage.getDirectory();
+    await root.removeEntry('piper', { recursive: true }).catch(() => {});
+    await root.removeEntry('piper_clips', { recursive: true }).catch(() => {});
+  } catch {
+    // Ignore cleanup errors
+  }
+}
+
+function hashTextKey(voiceId: string, text: string): string {
+  const input = `${voiceId}::${text.trim()}`;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    const c = input.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= c + i;
+    h2 = Math.imul(h2, 0x01000193);
+  }
+  return `${voiceId}_${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}.wav`;
+}
+
+async function readCachedClip(voiceId: string, text: string): Promise<Blob | null> {
+  const dir = await getOpfsSubdir('piper_clips', false);
+  if (!dir) return null;
+  try {
+    const handle = await dir.getFileHandle(hashTextKey(voiceId, text));
+    const file = await handle.getFile();
+    if (file.size > 44) {
+      return file;
+    }
+  } catch {
+    // Miss
+  }
+  return null;
+}
+
+async function writeCachedClip(voiceId: string, text: string, blob: Blob): Promise<void> {
+  const dir = await getOpfsSubdir('piper_clips', true);
+  if (!dir) return;
+  try {
+    // Keep clip cache tidy (max 25 recent clips)
+    const keys: string[] = [];
+    const entries = (dir as unknown as { keys: () => AsyncIterable<string> }).keys();
+    for await (const name of entries) {
+      if (name.endsWith('.wav')) keys.push(name);
+    }
+    if (keys.length >= 25) {
+      for (const oldKey of keys.slice(0, keys.length - 24)) {
+        await dir.removeEntry(oldKey).catch(() => {});
+      }
+    }
+    const handle = await dir.getFileHandle(hashTextKey(voiceId, text), { create: true });
+    const writable = await handle.createWritable();
+    await writable.write(blob);
+    await writable.close();
+  } catch {
+    // Non-fatal
+  }
+}
+
 async function fetchBufferWithProgress(
   urls: string[],
   minBytes: number,
@@ -181,6 +297,10 @@ async function fetchBufferWithProgress(
 
   for (const url of urls) {
     throwIfAborted(externalSignal);
+
+    const isLocalSameOrigin = !url.startsWith('http://') && !url.startsWith('https://');
+    const connectTimeout = isLocalSameOrigin ? 4_000 : 20_000;
+    const readTimeout = isLocalSameOrigin ? 8_000 : 25_000;
 
     const attemptController = new AbortController();
     let stallTimer: number | undefined;
@@ -198,10 +318,16 @@ async function fetchBufferWithProgress(
     externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
 
     try {
-      resetStallTimer(20_000);
+      resetStallTimer(connectTimeout);
       const resp = await fetch(url, { signal: attemptController.signal });
       if (!resp.ok) {
         throw new Error(`HTTP ${resp.status} la descărcare`);
+      }
+
+      // Guard against SPA 404 HTML fallback when probing local ./voci/
+      const contentType = (resp.headers.get('Content-Type') || '').toLowerCase();
+      if (isLocalSameOrigin && contentType.includes('text/html')) {
+        throw new Error('Fișierul nu există în folderul local voci/.');
       }
 
       const contentLength = Number(resp.headers.get('Content-Length') || 0);
@@ -220,7 +346,7 @@ async function fetchBufferWithProgress(
       const chunks: Uint8Array[] = [];
       let loaded = 0;
       while (true) {
-        resetStallTimer(25_000);
+        resetStallTimer(readTimeout);
         const { done, value } = await reader.read();
         if (done) break;
         if (value && value.byteLength > 0) {
@@ -262,7 +388,7 @@ async function fetchBufferWithProgress(
 
 function yieldToUi(): Promise<void> {
   return new Promise((resolve) => {
-    window.setTimeout(resolve, 25);
+    window.setTimeout(resolve, 20);
   });
 }
 
@@ -329,7 +455,7 @@ async function ensureCachedBuffer(
     }
   }
 
-  const dir = await getPiperOpfsDir(true);
+  const dir = await getOpfsSubdir('piper', true);
   if (dir) {
     try {
       const handle = await dir.getFileHandle(filename);
@@ -344,10 +470,8 @@ async function ensureCachedBuffer(
         }
         return buf;
       }
-      // Remove truncated/corrupt cached file
       await dir.removeEntry(filename).catch(() => {});
     } catch {
-      // Not cached or invalid JSON — fetch fresh copy
       await dir.removeEntry(filename).catch(() => {});
     }
   }
@@ -375,20 +499,24 @@ async function ensureCachedBuffer(
   return buf;
 }
 
-function formatDownloadStatus(prefix: string, loaded: number, total: number): string {
+function formatDownloadStatus(
+  prefix: string,
+  loaded: number,
+  total: number
+): { label: string; pct?: number } {
   if (total > 0) {
     const pct = Math.min(99, Math.round((loaded * 100) / total));
-    return `${prefix} (${pct}%)...`;
+    return { label: `${prefix} (${pct}%)...`, pct };
   }
   const mb = (loaded / (1024 * 1024)).toFixed(1);
-  return `${prefix} (${mb} MB)...`;
+  return { label: `${prefix} (${mb} MB)...` };
 }
 
-function splitIntoChunks(text: string, maxLength = 300): string[] {
+function splitIntoChunks(text: string): string[] {
   const trimmed = text.trim();
   if (!trimmed) return [];
-  if (trimmed.length <= maxLength) return [trimmed];
 
+  // Keep first chunk short (~160 chars) so first audio starts quickly on mobile
   const sentences = trimmed.match(/[^.!?…\n]+[.!?…]*\s*/g) ?? [trimmed];
   const chunks: string[] = [];
   let current = '';
@@ -400,13 +528,17 @@ function splitIntoChunks(text: string, maxLength = 300): string[] {
   };
 
   for (const sentence of sentences) {
-    if ((current + sentence).length > maxLength) {
+    const limit = chunks.length === 0 ? 160 : 240;
+    if (current && (current + sentence).length > limit) {
       pushCurrent();
     }
-    if (sentence.length > maxLength) {
+    const activeLimit = chunks.length === 0 ? 160 : 240;
+    if (sentence.length > activeLimit) {
+      pushCurrent();
       let piece = '';
       for (const word of sentence.split(/\s+/)) {
-        if ((piece + ' ' + word).trim().length > maxLength) {
+        const wordLimit = chunks.length === 0 ? 160 : 240;
+        if ((piece + ' ' + word).trim().length > wordLimit) {
           const p = piece.trim();
           if (p) chunks.push(p);
           piece = word;
@@ -459,17 +591,18 @@ function pcm2wav(buffer: Float32Array, numChannels: number, sampleRate: number):
   return view.buffer;
 }
 
-async function phonemizeChunk(
-  text: string,
+async function phonemizeBatch(
+  chunks: string[],
   espeakVoice: string,
   piperWasmBuf: ArrayBuffer,
   piperDataBuf: ArrayBuffer,
   signal?: AbortSignal
-): Promise<number[]> {
+): Promise<number[][]> {
   throwIfAborted(signal);
 
-  const inputJson = JSON.stringify([{ text: text.trim() }]);
-  const capturedIds: number[] = [];
+  // Unpack 18 MB /espeak-ng-data ONCE for all sentences in one pass
+  const inputJson = JSON.stringify(chunks.map((c) => ({ text: c.trim() })));
+  const sentencePhonemes: number[][] = [];
   const stderrLines: string[] = [];
 
   const mod = await raceWithAbortAndTimeout(
@@ -480,9 +613,10 @@ async function phonemizeChunk(
         try {
           const parsed = JSON.parse(line);
           if (Array.isArray(parsed?.phoneme_ids)) {
-            for (const id of parsed.phoneme_ids) {
-              if (typeof id === 'number') capturedIds.push(id);
-            }
+            const ids = parsed.phoneme_ids.filter(
+              (id: unknown): id is number => typeof id === 'number'
+            );
+            if (ids.length > 0) sentencePhonemes.push(ids);
           }
         } catch {
           // Ignore non-JSON stdout lines
@@ -508,19 +642,20 @@ async function phonemizeChunk(
     '/espeak-ng-data'
   ]);
 
-  if (capturedIds.length === 0) {
+  if (sentencePhonemes.length === 0) {
     const detail = stderrLines.length > 0 ? ` (${stderrLines[0]})` : '';
     throw new Error(`Fonemizarea nu a produs sunete${detail}.`);
   }
 
-  return capturedIds;
+  return sentencePhonemes;
 }
 
 export async function synthesizeWithBrowserPiper(
   text: string,
   voiceId: string,
-  onProgress?: (statusText: string) => void,
-  signal?: AbortSignal
+  onProgress?: (statusText: string, percent?: number) => void,
+  signal?: AbortSignal,
+  onChunkReady?: (chunkBlob: Blob, index: number, total: number) => void
 ): Promise<Blob> {
   throwIfAborted(signal);
 
@@ -528,20 +663,29 @@ export async function synthesizeWithBrowserPiper(
     BROWSER_PIPER_VOICES.find((v) => v.id === voiceId) || BROWSER_PIPER_VOICES[0];
   const shortVoiceName = voiceSpec.label.split('—')[0].trim();
 
+  // 0. Instant replay from OPFS tts_cache if already synthesized earlier
+  const cachedClip = await readCachedClip(voiceSpec.id, text);
+  if (cachedClip) {
+    onProgress?.(`Redare instantanee din cache (${shortVoiceName})`, 100);
+    onChunkReady?.(cachedClip, 0, 1);
+    return cachedClip;
+  }
+
   // 1. Ensure ONNX Runtime WASM binary (cached in OPFS, exposed via Blob URL)
   const useSimd = supportsWasmSimd();
   const ortFileName = useSimd ? 'ort-wasm-simd.wasm' : 'ort-wasm.wasm';
   const ortUrls = useSimd ? ORT_SIMD_URLS : ORT_BASIC_URLS;
 
   if (!ortWasmBlobUrl) {
-    onProgress?.('Se pregătește motorul audio ONNX...');
+    onProgress?.('Se pregătește motorul audio ONNX...', 5);
     const ortWasmBuf = await ensureCachedBuffer(
       ortFileName,
       ortUrls,
       1_000_000,
       false,
       (loaded, total) => {
-        onProgress?.(formatDownloadStatus('Se descarcă motorul ONNX', loaded, total));
+        const info = formatDownloadStatus('Se descarcă motorul ONNX', loaded, total);
+        onProgress?.(info.label, info.pct !== undefined ? Math.round(info.pct * 0.15) : undefined);
       },
       signal,
       false
@@ -552,14 +696,15 @@ export async function synthesizeWithBrowserPiper(
   }
 
   // 2. Ensure Piper phonemizer WASM + eSpeak data (cached in OPFS)
-  onProgress?.('Se pregătește dicționarul fonetic...');
+  onProgress?.('Se pregătește dicționarul fonetic...', 18);
   const piperWasmBuf = await ensureCachedBuffer(
     'piper_phonemize.wasm',
     PIPER_WASM_URLS,
     100_000,
     false,
     (loaded, total) => {
-      onProgress?.(formatDownloadStatus('Se descarcă fonemizatorul', loaded, total));
+      const info = formatDownloadStatus('Se descarcă fonemizatorul', loaded, total);
+      onProgress?.(info.label, info.pct !== undefined ? 15 + Math.round(info.pct * 0.1) : undefined);
     },
     signal,
     true
@@ -571,7 +716,8 @@ export async function synthesizeWithBrowserPiper(
     5_000_000,
     false,
     (loaded, total) => {
-      onProgress?.(formatDownloadStatus('Se descarcă dicționarul fonetic', loaded, total));
+      const info = formatDownloadStatus('Se descarcă dicționarul fonetic', loaded, total);
+      onProgress?.(info.label, info.pct !== undefined ? 25 + Math.round(info.pct * 0.2) : undefined);
     },
     signal,
     true
@@ -626,10 +772,10 @@ export async function synthesizeWithBrowserPiper(
     const onnxFilename = `${voiceSpec.id}.onnx`;
     const jsonFilename = `${onnxFilename}.json`;
 
-    onProgress?.(`Se pregătește vocea ${shortVoiceName}...`);
+    onProgress?.(`Se pregătește vocea ${shortVoiceName}...`, 48);
     const configBuf = await ensureCachedBuffer(
       jsonFilename,
-      [`${voiceSpec.onnxUrl}.json`],
+      voiceSpec.urls.map((u) => `${u}.json`),
       100,
       true,
       undefined,
@@ -638,21 +784,22 @@ export async function synthesizeWithBrowserPiper(
     );
     const config = JSON.parse(new TextDecoder().decode(configBuf)) as PiperModelConfig;
 
-    // Do not pin 60-114 MB .onnx models in JS RAM; OPFS caches them on disk and Worker holds the session
+    // Do not pin 63-114 MB .onnx models in JS RAM; OPFS caches them on disk and Worker holds the session
     const modelBuf = await ensureCachedBuffer(
       onnxFilename,
-      [voiceSpec.onnxUrl],
+      voiceSpec.urls,
       1_000_000,
       false,
       (loaded, total) => {
-        onProgress?.(formatDownloadStatus(`Se descarcă vocea ${shortVoiceName}`, loaded, total));
+        const info = formatDownloadStatus(`Se descarcă vocea ${shortVoiceName}`, loaded, total);
+        onProgress?.(info.label, info.pct !== undefined ? 50 + Math.round(info.pct * 0.35) : undefined);
       },
       signal,
       false
     );
 
     throwIfAborted(signal);
-    onProgress?.(`Se inițializează vocea ${shortVoiceName} (poate dura 5–15 sec)...`);
+    onProgress?.(`Se inițializează vocea ${shortVoiceName}...`, 88);
     await yieldToUi();
 
     const modelBytes = new Uint8Array(modelBuf);
@@ -666,7 +813,6 @@ export async function synthesizeWithBrowserPiper(
       `Încărcarea modelului ${shortVoiceName} a depășit limita de memorie/timp a dispozitivului.`,
       signal
     ).catch((err) => {
-      // If aborted or timed out while worker finishes creating session, release it when settled
       sessionPromise.then((s) => s.release?.().catch(() => {})).catch(() => {});
       throw err;
     });
@@ -684,7 +830,19 @@ export async function synthesizeWithBrowserPiper(
     throw new Error('Nu există text de citit.');
   }
 
+  onProgress?.('Se analizează fonetica textului...', 90);
+  await yieldToUi();
+
+  const sentencePhonemes = await phonemizeBatch(
+    chunks,
+    config.espeak?.voice || 'ro',
+    piperWasmBuf,
+    piperDataBuf,
+    signal
+  );
+
   const pcms: Float32Array[] = [];
+  const sampleRate = config.audio?.sample_rate || 22050;
   const noiseScale = config.inference?.noise_scale ?? 0.667;
   const lengthScale = config.inference?.length_scale ?? 1.0;
   const noiseW = config.inference?.noise_w ?? 0.8;
@@ -692,25 +850,18 @@ export async function synthesizeWithBrowserPiper(
     config.speaker_id_map && Object.keys(config.speaker_id_map).length > 0
   );
 
-  for (let i = 0; i < chunks.length; i++) {
+  for (let i = 0; i < sentencePhonemes.length; i++) {
     throwIfAborted(signal);
+    const pct = 90 + Math.round(((i + 0.5) / sentencePhonemes.length) * 9);
     onProgress?.(
-      chunks.length > 1
-        ? `Se generează pronunția (${i + 1}/${chunks.length})...`
-        : 'Se generează pronunția românească...'
+      sentencePhonemes.length > 1
+        ? `Se sintetizează propoziția ${i + 1}/${sentencePhonemes.length}...`
+        : `Se sintetizează cu ${shortVoiceName}...`,
+      pct
     );
     await yieldToUi();
 
-    const phonemeIds = await phonemizeChunk(
-      chunks[i],
-      config.espeak?.voice || 'ro',
-      piperWasmBuf,
-      piperDataBuf,
-      signal
-    );
-
-    throwIfAborted(signal);
-
+    const phonemeIds = sentencePhonemes[i];
     const feeds: Record<string, unknown> = {
       input: new ort.Tensor(
         'int64',
@@ -731,7 +882,14 @@ export async function synthesizeWithBrowserPiper(
       'Sinteza audio a expirat pe acest dispozitiv.',
       signal
     );
-    pcms.push(result.output.data);
+
+    const pcm = result.output.data;
+    pcms.push(pcm);
+
+    if (onChunkReady) {
+      const chunkWav = new Blob([pcm2wav(pcm, 1, sampleRate)], { type: 'audio/x-wav' });
+      onChunkReady(chunkWav, i, sentencePhonemes.length);
+    }
   }
 
   throwIfAborted(signal);
@@ -744,6 +902,7 @@ export async function synthesizeWithBrowserPiper(
     offset += pcm.length;
   }
 
-  const sampleRate = config.audio?.sample_rate || 22050;
-  return new Blob([pcm2wav(merged, 1, sampleRate)], { type: 'audio/x-wav' });
+  const fullBlob = new Blob([pcm2wav(merged, 1, sampleRate)], { type: 'audio/x-wav' });
+  await writeCachedClip(voiceSpec.id, text, fullBlob);
+  return fullBlob;
 }
