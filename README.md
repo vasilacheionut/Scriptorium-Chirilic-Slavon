@@ -1,11 +1,13 @@
-<div align="center">
+# Scriptorium Chirilic & Slavon
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Aplicație web React + TypeScript (`.tsx` / `.ts`) pentru transliterare bidirecțională **Română (Latin) ↔ Chirilică Românească & Slavonă**, decodare *titlo* (*Nomina Sacra*), calculator de **Cifre Chirilice** și ghid paleografic.
 
-  <h1>Built with AI Studio</h2>
+## Publicare automată pe GitHub Pages (`.yml`)
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+Proiectul conține workflow-ul `.github/workflows/deploy.yml`, pregătit pentru build și publicare automată:
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+1. Încarcă proiectul pe GitHub (folosind butonul GitHub din AI Studio sau `git push` pe ramura `main`).
+2. În repository-ul tău de pe GitHub, intră în **Settings → Pages**.
+3. La **Build and deployment → Source**, selectează **GitHub Actions**.
 
-</div>
+La fiecare push pe `main` (sau manual din tab-ul **Actions → Run workflow**), aplicația este compilată cu Vite și publicată automat pe GitHub Pages.

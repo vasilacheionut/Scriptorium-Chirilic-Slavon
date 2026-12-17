@@ -1,0 +1,65 @@
+name: Deploy Scriptorium to GitHub Pages
+
+on:
+  push:
+    branches: ["main", "master"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout cod
+        uses: actions/checkout@v4
+
+      - name: Configurare Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Configurare GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Instalare dependențe
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Build aplicație Vite (.tsx / .ts)
+        run: npm run build
+        env:
+          VITE_BASE_PATH: "${{ steps.pages.outputs.base_path }}/"
+
+      - name: Pregătire artefact static (.nojekyll & 404.html)
+        run: |
+          touch dist/.nojekyll
+          cp dist/index.html dist/404.html
+
+      - name: Încărcare artefact Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Publicare pe GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

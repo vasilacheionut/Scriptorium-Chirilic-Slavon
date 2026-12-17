@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scriptorium Chirilic &amp; Slavon — Transliterator Bidirecțional</title>
+  <style>
+    :root {
+      --bg: #f6f1e7;
+      --paper: #fffdf8;
+      --paper-alt: #f0e7d6;
+      --ink: #241b15;
+      --muted: #6b5b4e;
+      --accent: #8b261d;
+      --accent-hover: #6e1c15;
+      --gold: #b08438;
+      --border: #d9ccb8;
+      --shadow: 0 10px 28px rgba(36, 27, 21, 0.08);
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Georgia", "Times New Roman", serif;
+      background: radial-gradient(circle at top, #fbf7ef 0%, var(--bg) 100%);
+      color: var(--ink);
+      line-height: 1.55;
+    }
+
+    .container {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 24px 18px 48px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 20px 24px;
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .emblem {
+      width: 54px;
+      height: 54px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent), #59140e);
+      color: #f9e8c9;
+      display: grid;
+      place-items: center;
+      font-size: 30px;
+      font-weight: bold;
+      border: 2px solid var(--gold);
+      flex-shrink: 0;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.65rem;
+      color: var(--accent);
+      letter-spacing: 0.2px;
+    }
+
+    .subtitle {
+      margin: 2px 0 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    button, select {
+      font-family: inherit;
+      font-size: 0.92rem;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      background: var(--paper);
+      color: var(--ink);
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    button:hover, select:hover {
+      border-color: var(--accent);
+      background: #faf3e6;
+    }
+
+    button.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .toolbar {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .toolbar-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .group-label {
+      font-weight: bold;
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-right: 4px;
+    }
+
+    .tts-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border);
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      background: #efe6d5;
+      color: var(--ink);
+      border: 1px solid var(--border);
+    }
+
+    .status-badge.ok {
+      background: #e6f4ea;
+      border-color: #9cd3ad;
+      color: #16592c;
+    }
+
+    .status-badge.warn {
+      background: #fef3e2;
+      border-color: #f0c378;
+      color: #7c4a03;
+    }
+
+    .editor-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 880px) {
+      .editor-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 12px 16px;
+      background: var(--paper-alt);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .panel-header h2 {
+      margin: 0;
+      font-size: 1.05rem;
+      color: var(--accent);
+    }
+
+    .char-count {
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 250px;
+      border: none;
+      padding: 16px;
+      font-family: "Noto Serif", "DejaVu Serif", "Georgia", serif;
+      font-size: 1.18rem;
+      line-height: 1.65;
+      color: var(--ink);
+      background: var(--paper);
+      resize: vertical;
+      outline: none;
+    }
+
+    textarea[readonly] {
+      background: #fcf9f2;
+    }
+
+    .panel-footer {
+      padding: 10px 14px;
+      background: #faf5eb;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .keyboard-box {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+    }
+
+    .keyboard-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .keyboard-head h3 {
+      margin: 0;
+      color: var(--accent);
+      font-size: 1.08rem;
+    }
+
+    .kb-section-title {
+      font-size: 0.88rem;
+      color: var(--muted);
+      margin: 10px 0 6px;
+      font-weight: bold;
+    }
+
+    .keys {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .key-btn {
+      min-width: 38px;
+      height: 38px;
+      padding: 4px 8px;
+      font-size: 1.12rem;
+      font-weight: bold;
+      display: inline-grid;
+      place-items: center;
+      background: #fcf8f0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .key-btn:hover {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    .info-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    @media (max-width: 880px) {
+      .info-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .info-card {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .info-card h4 {
+      margin: 0 0 8px;
+      color: var(--accent);
+      font-size: 1rem;
+    }
+
+    .info-card p {
+      margin: 0;
+      font-size: 0.92rem;
+      color: #3d3128;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #241b15;
+      color: #fff8eb;
+      padding: 11px 18px;
+      border-radius: 10px;
+      border-left: 4px solid var(--gold);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+      transition: all 0.22s ease;
+      z-index: 1000;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(25, 18, 12, 0.6);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 999;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      max-width: 780px;
+      width: 100%;
+      max-height: 85vh;
+      overflow-y: auto;
+      padding: 22px 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+    }
+
+    .modal-header h3 {
+      margin: 0;
+      color: var(--accent);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.93rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      background: var(--paper-alt);
+      color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="emblem">Ѫ</div>
+        <div>
+          <h1>Scriptorium Chirilic &amp; Slavon</h1>
+          <p class="subtitle">Transliterare bidirecțională: Română (Latin) ↔ Chirilică Românească &amp; Slavonă</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btnOpenGuide">📜 Ghid Litere Chirilice</button>
+        <button id="btnClearAll">🗑 Șterge tot</button>
+      </div>
+    </header>
+
+    <section class="toolbar">
+      <div class="toolbar-row">
+        <div class="group">
+          <button id="modeLatToCyr" class="active">Română → Chirilică</button>
+          <button id="modeCyrToLat">Chirilică / Slavonă → Română</button>
+        </div>
+
+        <div class="group" id="orthoGroup">
+          <span class="group-label">Ortografie:</span>
+          <select id="orthoStyle">
+            <option value="clasic">Chirilică Românească Clasică (Coresi / Sec. XVII)</option>
+            <option value="slavon">Stil Slavon / Arhaic (ѡ, і, ѧ, ѫ, ъ mut la final)</option>
+            <option value="tranzitie">Alfabet de Tranziție (Sec. XIX)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="toolbar-row">
+        <div class="group">
+          <span class="group-label">Exemple:</span>
+          <button class="example-btn" data-example="matei_ro">Matei 4:17–18 (Română)</button>
+          <button class="example-btn" data-example="matei_sl">Matei 4:17–18 (Slavonă)</button>
+          <button class="example-btn" data-example="neacsu">Neacșu (1521)</button>
+          <button class="example-btn" data-example="tatal_nostru">Tatăl Nostru</button>
+        </div>
+      </div>
+
+      <div class="tts-bar">
+        <span id="serverStatus" class="status-badge">Se verifică vocile...</span>
+        <div class="group">
+          <span class="group-label">Voce Server:</span>
+          <select id="serverVoice">
+            <option value="alina">🇷🇴 Alina (Online Neural — Feminin)</option>
+            <option value="emil">🇷🇴 Emil (Online Neural — Masculin)</option>
+            <option value="liana">🇷🇴 Liana (Offline Local — Feminin High)</option>
+            <option value="raluca">🇷🇴 Raluca (Offline Local — Feminin High)</option>
+            <option value="sanda">🇷🇴 Sanda (Offline Local — Feminin High)</option>
+            <option value="lili">🇷🇴 Lili (Offline Local — Feminin High)</option>
+            <option value="mihai">🇷🇴 Mihai (Offline Local — Masculin)</option>
+            <option value="slav">📜 Dmitry (Slavă / Rusă)</option>
+          </select>
+        </div>
+        <div class="group">
+          <span class="group-label">Voce sistem:</span>
+          <select id="browserVoice">
+            <option>Se încarcă vocile...</option>
+          </select>
+          <button id="btnRefreshVoices" title="Reîncarcă vocile">↻</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="editor-grid">
+      <div class="panel">
+        <div class="panel-header">
+          <h2 id="leftTitle">Text în Română (Alfabet Latin)</h2>
+          <span id="leftCount" class="char-count">0 caractere</span>
+        </div>
+        <textarea id="inputText" placeholder="Scrie sau lipește aici textul în limba română..."></textarea>
+        <div class="panel-footer">
+          <div class="group">
+            <button id="btnSpeakLeft">🔊 Ascultă</button>
+            <select id="leftLangMode">
+              <option value="ro">Română (fonetic automat)</option>
+              <option value="slav">Slavă / Rusă (aproximare)</option>
+            </select>
+            <button id="btnStopLeft" title="Oprește redarea">⏹</button>
+          </div>
+          <button id="btnCopyLeft">📋 Copiază</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2 id="rightTitle">Rezultat în Chirilică Românească</h2>
+          <span id="rightCount" class="char-count">0 caractere</span>
+        </div>
+        <textarea id="outputText" readonly placeholder="Rezultatul transliterării apare automat aici..."></textarea>
+        <div class="panel-footer">
+          <div class="group">
+            <button id="btnSpeakRight">🔊 Ascultă</button>
+            <select id="rightLangMode">
+              <option value="ro">Română (fonetic automat)</option>
+              <option value="slav">Slavă / Rusă (aproximare)</option>
+            </select>
+            <button id="btnStopRight" title="Oprește redarea">⏹</button>
+          </div>
+          <button id="btnCopyRight">📋 Copiază rezultatul</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="keyboard-box">
+      <div class="keyboard-head">
+        <h3>Tastatură Virtuală — Caractere Chirilice Vechi &amp; Slavone</h3>
+        <button id="btnToggleCase">↑ Majuscule / Minuscule</button>
+      </div>
+      <p style="margin:0 0 8px; font-size:0.9rem; color:var(--muted);">
+        Apasă pe orice literă pentru a o insera în caseta din stânga (util când descifrezi manuscrise sau tipărituri vechi).
+      </p>
+      <div class="kb-section-title">Litere specifice chirilicei românești &amp; slavone (Iat, Ieruri, Iusuri, Titlo):</div>
+      <div id="specialKeys" class="keys"></div>
+      <div class="kb-section-title">Alfabet chirilic de bază:</div>
+      <div id="baseKeys" class="keys"></div>
+    </section>
+
+    <section class="info-grid">
+      <div class="info-card">
+        <h4>1. Română în Chirilică</h4>
+        <p>Textele românești dintre secolele XVI–XIX foloseau alfabetul chirilic adaptat foneticii românești: <strong>ъ</strong> pentru <em>ă</em>, <strong>ѫ/ꙟ</strong> pentru <em>î/â</em>, <strong>ѣ</strong> pentru <em>ea</em>, <strong>ц</strong> pentru <em>ț</em>, <strong>ч</strong> pentru <em>ce/ci</em>.</p>
+      </div>
+      <div class="info-card">
+        <h4>2. Descifrare Slavonă &amp; Titlo</h4>
+        <p>În modul <strong>Chirilică / Slavonă → Română</strong>, aplicația recunoaște literele vechi (<strong>ѣ, ѧ, ѫ, ꙋ, ѡ, ѕ, ѯ, ѱ, ѳ, ѵ</strong>) și abrevierile bisericești cu <em>titlo</em> (ex. <strong>ис҃ъ</strong> → Isus, <strong>бг҃ъ</strong> → Bog/Dumnezeu).</p>
+      </div>
+      <div class="info-card">
+        <h4>3. Cum se aude corect</h4>
+        <p>Când rulezi aplicația pe <strong>serverul Python local</strong> (<code>http://localhost:8000</code>), poți folosi atât vocile online (<strong>Alina, Emil</strong>), cât și vocile offline instalate local (<strong>Liana, Raluca, Sanda, Lili, Mihai</strong>).</p>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast">Mesaj</div>
+
+  <div id="guideModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Ghid de Corespondență: Chirilică Românească &amp; Slavonă</h3>
+        <button id="btnCloseGuide">✕</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Chirilică</th>
+            <th>Denumire veche</th>
+            <th>Valoare în Română</th>
+            <th>Exemplu</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>А а</strong></td><td>Az</td><td>a</td><td>апъ (apă)</td></tr>
+          <tr><td><strong>Б б</strong></td><td>Buche</td><td>b</td><td>бꙋнъ (bună)</td></tr>
+          <tr><td><strong>В в</strong></td><td>Vede</td><td>v</td><td>вѣк (veac)</td></tr>
+          <tr><td><strong>Г г</strong></td><td>Glagol</td><td>g / gh</td><td>гѫнд (gând)</td></tr>
+          <tr><td><strong>Д д</strong></td><td>Dobro</td><td>d</td><td>домн (domn)</td></tr>
+          <tr><td><strong>Е е / Є є</strong></td><td>Est</td><td>e / ie</td><td>ел (el)</td></tr>
+          <tr><td><strong>Ж ж</strong></td><td>Juvete</td><td>j</td><td>жꙋдец (județ)</td></tr>
+          <tr><td><strong>Ѕ ѕ</strong></td><td>Zelo</td><td>dz (mold.) / z</td><td>ѕиꙋа (ziua)</td></tr>
+          <tr><td><strong>З з</strong></td><td>Zemlea</td><td>z</td><td>зи (zi)</td></tr>
+          <tr><td><strong>И и / І і</strong></td><td>Ije / I</td><td>i</td><td>инимъ (inimă)</td></tr>
+          <tr><td><strong>К к</strong></td><td>Caco</td><td>c / ch</td><td>касъ (casă)</td></tr>
+          <tr><td><strong>Л л</strong></td><td>Liude</td><td>l</td><td>лꙋминъ (lumină)</td></tr>
+          <tr><td><strong>М м</strong></td><td>Mislete</td><td>m</td><td>мамъ (mamă)</td></tr>
+          <tr><td><strong>Н н</strong></td><td>Naș</td><td>n</td><td>ноапте (noapte)</td></tr>
+          <tr><td><strong>О о / Ѡ ѡ</strong></td><td>On / Omega</td><td>o</td><td>ом (om)</td></tr>
+          <tr><td><strong>П п</strong></td><td>Pocoi</td><td>p</td><td>паче (pace)</td></tr>
+          <tr><td><strong>Р р</strong></td><td>Rîțî</td><td>r</td><td>рог (rog)</td></tr>
+          <tr><td><strong>С с</strong></td><td>Slovo</td><td>s</td><td>соаре (soare)</td></tr>
+          <tr><td><strong>Т т</strong></td><td>Tferdo</td><td>t</td><td>татъл (tatăl)</td></tr>
+          <tr><td><strong>Ѹ ꙋ / У у</strong></td><td>Uc</td><td>u</td><td>ꙋн (un)</td></tr>
+          <tr><td><strong>Ф ф</strong></td><td>Fîrtă</td><td>f</td><td>фратe (frate)</td></tr>
+          <tr><td><strong>Х х</strong></td><td>Her</td><td>h</td><td>хар (har)</td></tr>
+          <tr><td><strong>Ц ц</strong></td><td>Țî</td><td>ț</td><td>царъ (țară)</td></tr>
+          <tr><td><strong>Ч ч</strong></td><td>Cerv</td><td>ce / ci</td><td>чер (cer)</td></tr>
+          <tr><td><strong>Џ џ</strong></td><td>Gea</td><td>ge / gi</td><td>џем (gem)</td></tr>
+          <tr><td><strong>Ш ш</strong></td><td>Șa</td><td>ș</td><td>ши (și)</td></tr>
+          <tr><td><strong>Щ щ</strong></td><td>Ștea</td><td>șt</td><td>шти (ști)</td></tr>
+          <tr><td><strong>Ъ ъ</strong></td><td>Ier mare</td><td>ă (sau mut final)</td><td>мъсъ (masă)</td></tr>
+          <tr><td><strong>Ь ь</strong></td><td>Ier mic</td><td>i scurt / mut</td><td>черюль (cerul)</td></tr>
+          <tr><td><strong>Ѣ ѣ</strong></td><td>Iat</td><td>ea / e</td><td>лѣгън (leagăn)</td></tr>
+          <tr><td><strong>Ю ю</strong></td><td>Iu</td><td>iu</td><td>юбире (iubire)</td></tr>
+          <tr><td><strong>Я я / Ꙗ ꙗ</strong></td><td>Ia</td><td>ia</td><td>ярнъ (iarnă)</td></tr>
+          <tr><td><strong>Ѧ ѧ</strong></td><td>Ius mic</td><td>ia / ea / en</td><td>вѧцъ (viață)</td></tr>
+          <tr><td><strong>Ѫ ѫ</strong></td><td>Ius mare</td><td>î / â</td><td>пѫне (pâine)</td></tr>
+          <tr><td><strong>Ꙟ ꙟ</strong></td><td>În (românesc)</td><td>în / îm</td><td>ꙟнчерк (încerc)</td></tr>
+          <tr><td><strong>Ѯ ѯ</strong></td><td>Csi</td><td>x</td><td>алеѯандръ (Alexandru)</td></tr>
+          <tr><td><strong>Ѱ ѱ</strong></td><td>Psi</td><td>ps</td><td>ѱалм (psalm)</td></tr>
+          <tr><td><strong>Ѳ ѳ</strong></td><td>Fita</td><td>th / t / f</td><td>ѳеодор (Teodor)</td></tr>
+          <tr><td><strong>Ѵ ѵ</strong></td><td>Ijița</td><td>i / v</td><td>мѵр (mir)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      direction: "lat2cyr",
+      isUpper: true,
+      hasServerTTS: false,
+      currentAudio: null
+    };
+
+    const VOICE_LABELS = {
+      alina: "🇷🇴 Alina (Online Neural — Feminin)",
+      emil: "🇷🇴 Emil (Online Neural — Masculin)",
+      liana: "🇷🇴 Liana (Offline Local — Feminin High)",
+      raluca: "🇷🇴 Raluca (Offline Local — Feminin High)",
+      sanda: "🇷🇴 Sanda (Offline Local — Feminin High)",
+      lili: "🇷🇴 Lili (Offline Local — Feminin High)",
+      mihai: "🇷🇴 Mihai (Offline Local — Masculin)",
+      slav: "📜 Dmitry (Slavă / Rusă)"
+    };
+
+    const EXAMPLES = {
+      matei_ro: "De atunci a început Iisus să propovăduiască și să zică: Pocăiți-vă, că s-a apropiat împărăția cerurilor. Și umblând pe lângă Marea Galileii, a văzut doi frați, pe Simon ce se numește Petru și pe Andrei, fratele lui, aruncând mreaja în mare, căci erau pescari.",
+      matei_sl: "Ѿтоли начатъ іи҃съ проповѣдати и глаголати: покайтесѧ, приближибосѧ цр҃ствіе нб҃сное. Ходѧ же при мори галілейстѣмъ, видѣ два брата, сімона глаголемаго петра, и андреа брата єгѡ, вметающа мрежи въ море: бѣста бо рыбарѧ.",
+      neacsu: "Mudromu i plemenitomu, i cistitomu i bogom darovanomu jupan Hanăș Begner ot Brașov mnog zdravie ot Neacșul ot Dlăgopole. I pak dau știre domnietale za lucrul turcilor, cum am auzit eu că împăratul au ieșit den Sofiia...",
+      tatal_nostru: "Tatăl nostru Carele ești în ceruri, sfințească-se numele Tău, vie împărăția Ta, facă-se voia Ta, precum în cer așa și pe pământ. Pâinea noastră cea spre ființă dă-ne-o nouă astăzi și ne iartă nouă greșelile noastre, precum și noi iertăm greșiților noștri."
+    };
+
+    const TITLO_DICT = {
+      "исъ": "Iisus", "іисъ": "Iisus", "іи҃съ": "Iisus", "ис҃ъ": "Iisus",
+      "хсъ": "Hristos", "хс҃ъ": "Hristos", "хрстосъ": "Hristos",
+      "бгъ": "Bog (Dumnezeu)", "бг҃ъ": "Bog (Dumnezeu)", "б҃гъ": "Bog (Dumnezeu)",
+      "бца": "Bogorodița (Născătoarea de Dumnezeu)", "бц҃а": "Bogorodița",
+      "гдь": "Gospod (Domnul)", "гд҃ь": "Domnul", "гсдь": "Domnul",
+      "дхъ": "Duh", "дх҃ъ": "Duh",
+      "црство": "țarstvo (împărăție)", "цр҃ствіе": "împărăție",
+      "нбсное": "nebesnoe (ceresc)", "нб҃сное": "ceresc",
+      "ст҃ый": "sfântul", "ст҃аѧ": "sfânta", "ст҃ое": "sfânta",
+      "апслъ": "apostol", "ап҃слъ": "apostol",
+      "евгліе": "evanghelie", "єѵ҃гліе": "evanghelie"
+    };
+
+    const inputText = document.getElementById("inputText");
+    const outputText = document.getElementById("outputText");
+    const leftTitle = document.getElementById("leftTitle");
+    const rightTitle = document.getElementById("rightTitle");
+    const leftCount = document.getElementById("leftCount");
+    const rightCount = document.getElementById("rightCount");
+    const orthoStyle = document.getElementById("orthoStyle");
+    const orthoGroup = document.getElementById("orthoGroup");
+    const serverStatus = document.getElementById("serverStatus");
+    const serverVoice = document.getElementById("serverVoice");
+    const browserVoice = document.getElementById("browserVoice");
+
+    function showToast(msg) {
+      const toast = document.getElementById("toast");
+      toast.textContent = msg;
+      toast.classList.add("show");
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => toast.classList.remove("show"), 2600);
+    }
+
+    function latinToCyrillic(text, style = "clasic") {
+      if (!text) return "";
+      let res = text;
+
+      const preserveCase = (orig, repl) => {
+        if (orig === orig.toUpperCase() && orig !== orig.toLowerCase()) {
+          return repl.toUpperCase();
+        }
+        if (orig[0] === orig[0].toUpperCase() && orig[0] !== orig[0].toLowerCase()) {
+          return repl.charAt(0).toUpperCase() + repl.slice(1);
+        }
+        return repl;
+      };
+
+      const rules = [
+        [/ghe/gi, m => preserveCase(m, "ге")],
+        [/ghi/gi, m => preserveCase(m, style === "slavon" ? "гі" : "ги")],
+        [/che/gi, m => preserveCase(m, "ке")],
+        [/chi/gi, m => preserveCase(m, style === "slavon" ? "кі" : "ки")],
+        [/ge/gi, m => preserveCase(m, "џе")],
+        [/gi/gi, m => preserveCase(m, style === "slavon" ? "џі" : "џи")],
+        [/ce/gi, m => preserveCase(m, "че")],
+        [/ci/gi, m => preserveCase(m, style === "slavon" ? "чі" : "чи")],
+        [/șt/gi, m => preserveCase(m, "щ")],
+        [/ea/gi, m => preserveCase(m, style === "tranzitie" ? "ea" : "ѣ")],
+        [/ia/gi, m => preserveCase(m, style === "slavon" ? "ꙗ" : "я")],
+        [/iu/gi, m => preserveCase(m, "ю")],
+        [/^în|\bîn/gi, m => preserveCase(m, style === "clasic" ? "ꙟ" : "ѫн")],
+        [/^îm|\bîm/gi, m => preserveCase(m, style === "clasic" ? "ꙟм" : "ѫм")]
+      ];
+
+      for (const [regex, fn] of rules) {
+        res = res.replace(regex, fn);
+      }
+
+      const mapClasic = {
+        a: "а", A: "А", ă: "ъ", Ă: "Ъ", â: "ѫ", Â: "Ѫ", î: "ѫ", Î: "Ѫ",
+        b: "б", B: "Б", c: "к", C: "К", d: "д", D: "Д", e: "е", E: "Е",
+        f: "ф", F: "Ф", g: "г", G: "Г", h: "х", H: "Х",
+        i: style === "slavon" ? "і" : "и", I: style === "slavon" ? "І" : "И",
+        j: "ж", J: "Ж", k: "к", K: "К", l: "л", L: "Л", m: "м", M: "М",
+        n: "н", N: "Н", o: style === "slavon" ? "ѡ" : "о", O: style === "slavon" ? "Ѡ" : "О",
+        p: "п", P: "П", q: "к", Q: "К", r: "р", R: "Р", s: "с", S: "С",
+        ș: "ш", Ș: "Ш", ş: "ш", Ş: "Ш", t: "т", T: "Т",
+        ț: "ц", Ț: "Ц", ţ: "ц", Ţ: "Ц",
+        u: style === "tranzitie" ? "у" : "ꙋ", U: style === "tranzitie" ? "У" : "Ѹ",
+        v: "в", V: "В", w: "в", W: "В", x: "ѯ", X: "Ѯ",
+        y: "і", Y: "І", z: "з", Z: "З"
+      };
+
+      let out = "";
+      for (const ch of res) {
+        out += mapClasic[ch] || ch;
+      }
+
+      if (style === "slavon") {
+        out = out.replace(/([бвгджзклмнпрстфхцчшщџ])(?=\s|$|[.,;:!?])/gi, "$1ъ");
+      }
+
+      return out;
+    }
+
+    function cyrillicToLatin(text) {
+      if (!text) return "";
+
+      let res = text.replace(/[\u0400-\u052F\u2DE0-\u2DFF\uA640-\uA69F҃]+/g, word => {
+        const clean = word.toLowerCase();
+        if (TITLO_DICT[clean]) {
+          const found = TITLO_DICT[clean];
+          return word[0] === word[0].toUpperCase()
+            ? found.charAt(0).toUpperCase() + found.slice(1)
+            : found;
+        }
+        return word.replace(/҃/g, "");
+      });
+
+      res = res.replace(/([бвгджзклмнпрстфхцчшщџ])ъ(?=\s|$|[.,;:!?])/gi, "$1");
+
+      const map = {
+        "а": "a", "А": "A", "б": "b", "Б": "B", "в": "v", "В": "V",
+        "г": "g", "Г": "G", "д": "d", "Д": "D", "е": "e", "Е": "E",
+        "є": "e", "Є": "E", "ё": "io", "Ё": "Io", "ж": "j", "Ж": "J",
+        "ѕ": "z", "Ѕ": "Z", "з": "z", "З": "Z", "и": "i", "И": "I",
+        "і": "i", "І": "I", "й": "i", "Й": "I", "к": "c", "К": "C",
+        "л": "l", "Л": "L", "м": "m", "М": "M", "н": "n", "Н": "N",
+        "о": "o", "О": "O", "ѡ": "o", "Ѡ": "O", "п": "p", "П": "P",
+        "р": "r", "Р": "R", "с": "s", "С": "S", "т": "t", "Т": "T",
+        "у": "u", "У": "U", "ꙋ": "u", "Ѹ": "U", "ф": "f", "Ф": "F",
+        "х": "h", "Х": "H", "ц": "ț", "Ц": "Ț", "ч": "c", "Ч": "C",
+        "ш": "ș", "Ш": "Ș", "щ": "șt", "Щ": "Șt", "ъ": "ă", "Ъ": "Ă",
+        "ы": "î", "Ы": "Î", "ь": "", "Ь": "", "ѣ": "ea", "Ѣ": "Ea",
+        "ю": "iu", "Ю": "Iu", "я": "ia", "Я": "Ia", "ꙗ": "ia", "Ꙗ": "Ia",
+        "ѧ": "ia", "Ѧ": "Ia", "ѫ": "î", "Ѫ": "Î", "ꙟ": "în", "Ꙟ": "În",
+        "ѯ": "x", "Ѯ": "X", "ѱ": "ps", "Ѱ": "Ps", "ѳ": "t", "Ѳ": "T",
+        "ѵ": "i", "Ѵ": "I", "џ": "g", "Џ": "G"
+      };
+
+      res = res
+        .replace(/ч(?![еиіѣ])/gi, m => (m === "Ч" ? "Ci" : "ci"))
+        .replace(/џ(?![еиіѣ])/gi, m => (m === "Џ" ? "Gi" : "gi"));
+
+      let out = "";
+      for (const ch of res) {
+        out += map[ch] !== undefined ? map[ch] : ch;
+      }
+
+      return out;
+    }
+
+    function updateConversion() {
+      const val = inputText.value;
+      leftCount.textContent = `${val.length} caractere`;
+
+      if (state.direction === "lat2cyr") {
+        outputText.value = latinToCyrillic(val, orthoStyle.value);
+      } else {
+        outputText.value = cyrillicToLatin(val);
+      }
+      rightCount.textContent = `${outputText.value.length} caractere`;
+    }
+
+    function setDirection(dir) {
+      state.direction = dir;
+      document.getElementById("modeLatToCyr").classList.toggle("active", dir === "lat2cyr");
+      document.getElementById("modeCyrToLat").classList.toggle("active", dir === "cyr2lat");
+      orthoGroup.style.display = dir === "lat2cyr" ? "flex" : "none";
+
+      if (dir === "lat2cyr") {
+        leftTitle.textContent = "Text în Română (Alfabet Latin)";
+        rightTitle.textContent = "Rezultat în Chirilică Românească";
+        inputText.placeholder = "Scrie sau lipește aici textul în limba română...";
+      } else {
+        leftTitle.textContent = "Text în Chirilică / Slavonă";
+        rightTitle.textContent = "Rezultat Transliterat în Română (Latin)";
+        inputText.placeholder = "Lipește aici textul chirilic sau slavon pentru descifrare...";
+      }
+
+      if (outputText.value.trim()) {
+        inputText.value = outputText.value;
+      }
+      updateConversion();
+    }
+
+    const SPECIAL_CHARS = ["ѣ", "ѧ", "ѫ", "ꙟ", "ꙋ", "ѡ", "і", "ъ", "ь", "ѕ", "ѯ", "ѱ", "ѳ", "ѵ", "џ", "ꙗ", "҃"];
+    const BASE_CHARS = ["а", "б", "в", "г", "д", "е", "ж", "з", "и", "к", "л", "м", "н", "о", "п", "р", "с", "т", "ф", "х", "ц", "ч", "ш", "щ", "ю", "я"];
+
+    function renderKeyboard() {
+      const renderList = (chars, containerId) => {
+        const el = document.getElementById(containerId);
+        el.innerHTML = "";
+        chars.forEach(ch => {
+          const disp = state.isUpper && ch !== "҃" ? ch.toUpperCase() : ch;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "key-btn";
+          btn.textContent = ch === "҃" ? "◌҃" : disp;
+          btn.title = ch === "҃" ? "Semn Titlo (abreviere)" : `Inserează ${disp}`;
+          btn.onclick = () => {
+            const start = inputText.selectionStart;
+            const end = inputText.selectionEnd;
+            const val = inputText.value;
+            inputText.value = val.slice(0, start) + disp + val.slice(end);
+            inputText.focus();
+            inputText.selectionStart = inputText.selectionEnd = start + disp.length;
+            updateConversion();
+          };
+          el.appendChild(btn);
+        });
+      };
+
+      renderList(SPECIAL_CHARS, "specialKeys");
+      renderList(BASE_CHARS, "baseKeys");
+    }
+
+    async function checkServerTTS() {
+      try {
+        const resp = await fetch("/api/tts-status");
+        if (!resp.ok) throw new Error("Server indisponibil");
+        const data = await resp.json();
+        state.hasServerTTS = Boolean(data.server_tts);
+
+        if (state.hasServerTTS && Array.isArray(data.voices) && data.voices.length > 0) {
+          serverStatus.textContent = `✓ Server TTS activ (${data.voices.length} voci)`;
+          serverStatus.className = "status-badge ok";
+
+          const prev = serverVoice.value;
+          serverVoice.innerHTML = "";
+          data.voices.forEach(v => {
+            const opt = document.createElement("option");
+            opt.value = v;
+            opt.textContent = VOICE_LABELS[v] || `🎙 ${v.charAt(0).toUpperCase() + v.slice(1)} (Voce Server)`;
+            serverVoice.appendChild(opt);
+          });
+          if (data.voices.includes(prev)) serverVoice.value = prev;
+        } else {
+          serverStatus.textContent = "⚠ Server TTS fără voci active (se folosește browserul)";
+          serverStatus.className = "status-badge warn";
+        }
+      } catch (e) {
+        state.hasServerTTS = false;
+        serverStatus.textContent = "⚠ Mod offline browser (pornește server.py pe http://localhost:8000)";
+        serverStatus.className = "status-badge warn";
+      }
+    }
+
+    function loadBrowserVoices() {
+      if (!("speechSynthesis" in window)) {
+        browserVoice.innerHTML = "<option>Nesuportat în browser</option>";
+        return;
+      }
+      const voices = window.speechSynthesis.getVoices();
+      browserVoice.innerHTML = "";
+      if (!voices.length) {
+        browserVoice.innerHTML = "<option>Nicio voce sistem găsită</option>";
+        return;
+      }
+      voices.sort((a, b) => (a.lang.startsWith("ro") ? -1 : 1));
+      voices.forEach((v, idx) => {
+        const opt = document.createElement("option");
+        opt.value = idx;
+        opt.textContent = `${v.name} (${v.lang})`;
+        browserVoice.appendChild(opt);
+      });
+    }
+
+    function stopAudio() {
+      if (state.currentAudio) {
+        state.currentAudio.pause();
+        state.currentAudio = null;
+      }
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    }
+
+    async function speakText(rawText, langMode) {
+      if (!rawText || !rawText.trim()) {
+        showToast("Nu există text de citit.");
+        return;
+      }
+      stopAudio();
+
+      let voiceToUse = serverVoice.value || "alina";
+      let textToRead = rawText.trim();
+
+      if (langMode === "slav") {
+        voiceToUse = "slav";
+      } else {
+        if (/[\u0400-\u052F\u2DE0-\u2DFF\uA640-\uA69F]/.test(textToRead)) {
+          textToRead = cyrillicToLatin(textToRead);
+        }
+      }
+
+      if (state.hasServerTTS) {
+        try {
+          showToast(`Se generează vocea (${voiceToUse})...`);
+          const resp = await fetch("/api/tts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: textToRead, voice: voiceToUse })
+          });
+          if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            throw new Error(err.error || "Eroare server TTS");
+          }
+          const blob = await resp.blob();
+          const url = URL.createObjectURL(blob);
+          const audio = new Audio(url);
+          state.currentAudio = audio;
+          audio.onended = () => URL.revokeObjectURL(url);
+          await audio.play();
+          return;
+        } catch (err) {
+          showToast("Eroare server TTS, trec pe vocea browserului...");
+        }
+      }
+
+      if ("speechSynthesis" in window) {
+        const utter = new SpeechSynthesisUtterance(textToRead);
+        const voices = window.speechSynthesis.getVoices();
+        const selIdx = parseInt(browserVoice.value, 10);
+        if (!isNaN(selIdx) && voices[selIdx]) {
+          utter.voice = voices[selIdx];
+        }
+        utter.lang = langMode === "slav" ? "ru-RU" : "ro-RO";
+        window.speechSynthesis.speak(utter);
+      }
+    }
+
+    function copyTextToClipboard(text, message) {
+      const temp = document.createElement("textarea");
+      temp.value = text;
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand("copy");
+      document.body.removeChild(temp);
+      showToast(message);
+    }
+
+    inputText.addEventListener("input", updateConversion);
+    orthoStyle.addEventListener("change", updateConversion);
+
+    document.getElementById("modeLatToCyr").onclick = () => setDirection("lat2cyr");
+    document.getElementById("modeCyrToLat").onclick = () => setDirection("cyr2lat");
+
+    document.getElementById("btnToggleCase").onclick = () => {
+      state.isUpper = !state.isUpper;
+      renderKeyboard();
+    };
+
+    document.getElementById("btnClearAll").onclick = () => {
+      stopAudio();
+      inputText.value = "";
+      outputText.value = "";
+      updateConversion();
+      showToast("Textul a fost șters.");
+    };
+
+    document.querySelectorAll(".example-btn").forEach(btn => {
+      btn.onclick = () => {
+        const key = btn.dataset.example;
+        if (key === "matei_sl") {
+          setDirection("cyr2lat");
+        } else {
+          setDirection("lat2cyr");
+        }
+        inputText.value = EXAMPLES[key] || "";
+        updateConversion();
+      };
+    });
+
+    document.getElementById("btnSpeakLeft").onclick = () =>
+      speakText(inputText.value, document.getElementById("leftLangMode").value);
+    document.getElementById("btnSpeakRight").onclick = () =>
+      speakText(outputText.value, document.getElementById("rightLangMode").value);
+
+    document.getElementById("btnStopLeft").onclick = stopAudio;
+    document.getElementById("btnStopRight").onclick = stopAudio;
+
+    document.getElementById("btnCopyLeft").onclick = () => {
+      copyTextToClipboard(inputText.value, "Textul din stânga a fost copiat!");
+    };
+    document.getElementById("btnCopyRight").onclick = () => {
+      copyTextToClipboard(outputText.value, "Rezultatul a fost copiat!");
+    };
+
+    const guideModal = document.getElementById("guideModal");
+    document.getElementById("btnOpenGuide").onclick = () => guideModal.classList.add("open");
+    document.getElementById("btnCloseGuide").onclick = () => guideModal.classList.remove("open");
+    guideModal.onclick = e => {
+      if (e.target === guideModal) guideModal.classList.remove("open");
+    };
+
+    document.getElementById("btnRefreshVoices").onclick = () => {
+      checkServerTTS();
+      loadBrowserVoices();
+      showToast("Lista de voci a fost reîncărcată.");
+    };
+
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.onvoiceschanged = loadBrowserVoices;
+    }
+
+    // Inițializare cu primul exemplu pentru testare imediată
+    renderKeyboard();
+    loadBrowserVoices();
+    checkServerTTS();
+    inputText.value = EXAMPLES.matei_ro;
+    updateConversion();
+  </script>
+</body>
+</html>
