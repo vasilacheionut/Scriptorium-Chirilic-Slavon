@@ -260,19 +260,73 @@ async function fetchBufferWithProgress(
     : new Error('Nu s-au putut descărca resursele vocale.');
 }
 
+function yieldToUi(): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, 25);
+  });
+}
+
+function raceWithAbortAndTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  timeoutMessage: string,
+  signal?: AbortSignal
+): Promise<T> {
+  throwIfAborted(signal);
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      window.clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    };
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(createAbortError());
+    };
+    const timer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error(timeoutMessage));
+    }, timeoutMs);
+
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    promise.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(value);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(err);
+      }
+    );
+  });
+}
+
 async function ensureCachedBuffer(
   filename: string,
   urls: string[],
   minBytes: number,
   validateJson: boolean,
   onProgress?: (loadedBytes: number, totalBytes: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  keepInMemory = true
 ): Promise<ArrayBuffer> {
   throwIfAborted(signal);
 
-  const inMem = memoryFileCache.get(filename);
-  if (inMem && inMem.byteLength >= minBytes) {
-    return inMem;
+  if (keepInMemory) {
+    const inMem = memoryFileCache.get(filename);
+    if (inMem && inMem.byteLength >= minBytes) {
+      return inMem;
+    }
   }
 
   const dir = await getPiperOpfsDir(true);
@@ -285,7 +339,9 @@ async function ensureCachedBuffer(
         if (validateJson) {
           JSON.parse(new TextDecoder().decode(buf));
         }
-        memoryFileCache.set(filename, buf);
+        if (keepInMemory) {
+          memoryFileCache.set(filename, buf);
+        }
         return buf;
       }
       // Remove truncated/corrupt cached file
@@ -301,7 +357,9 @@ async function ensureCachedBuffer(
     JSON.parse(new TextDecoder().decode(buf));
   }
 
-  memoryFileCache.set(filename, buf);
+  if (keepInMemory) {
+    memoryFileCache.set(filename, buf);
+  }
 
   if (dir) {
     try {
@@ -310,7 +368,7 @@ async function ensureCachedBuffer(
       await writable.write(new Blob([buf]));
       await writable.close();
     } catch {
-      // Non-fatal if OPFS quota is exceeded; keep in memory
+      // Non-fatal if OPFS quota is exceeded
     }
   }
 
@@ -414,7 +472,7 @@ async function phonemizeChunk(
   const capturedIds: number[] = [];
   const stderrLines: string[] = [];
 
-  const mod = await Promise.race([
+  const mod = await raceWithAbortAndTimeout(
     createPiperPhonemize({
       wasmBinary: piperWasmBuf,
       getPreloadedPackage: () => piperDataBuf,
@@ -434,13 +492,10 @@ async function phonemizeChunk(
         if (msg) stderrLines.push(String(msg));
       }
     }),
-    new Promise<never>((_, reject) => {
-      window.setTimeout(
-        () => reject(new Error('Inițializarea fonemizatorului a expirat.')),
-        15_000
-      );
-    })
-  ]);
+    15_000,
+    'Inițializarea fonemizatorului a expirat.',
+    signal
+  );
 
   throwIfAborted(signal);
 
@@ -473,7 +528,7 @@ export async function synthesizeWithBrowserPiper(
     BROWSER_PIPER_VOICES.find((v) => v.id === voiceId) || BROWSER_PIPER_VOICES[0];
   const shortVoiceName = voiceSpec.label.split('—')[0].trim();
 
-  // 1. Ensure ONNX Runtime WASM binary (single-threaded safe, cached in OPFS)
+  // 1. Ensure ONNX Runtime WASM binary (cached in OPFS, exposed via Blob URL)
   const useSimd = supportsWasmSimd();
   const ortFileName = useSimd ? 'ort-wasm-simd.wasm' : 'ort-wasm.wasm';
   const ortUrls = useSimd ? ORT_SIMD_URLS : ORT_BASIC_URLS;
@@ -488,7 +543,8 @@ export async function synthesizeWithBrowserPiper(
       (loaded, total) => {
         onProgress?.(formatDownloadStatus('Se descarcă motorul ONNX', loaded, total));
       },
-      signal
+      signal,
+      false
     );
     ortWasmBlobUrl = URL.createObjectURL(
       new Blob([ortWasmBuf], { type: 'application/wasm' })
@@ -505,7 +561,8 @@ export async function synthesizeWithBrowserPiper(
     (loaded, total) => {
       onProgress?.(formatDownloadStatus('Se descarcă fonemizatorul', loaded, total));
     },
-    signal
+    signal,
+    true
   );
 
   const piperDataBuf = await ensureCachedBuffer(
@@ -516,10 +573,11 @@ export async function synthesizeWithBrowserPiper(
     (loaded, total) => {
       onProgress?.(formatDownloadStatus('Se descarcă dicționarul fonetic', loaded, total));
     },
-    signal
+    signal,
+    true
   );
 
-  // 3. Import ONNX Runtime & configure single-threaded local Blob WASM paths
+  // 3. Import ONNX Runtime & configure background proxy Worker (1 thread = no COOP/COEP needed, UI never freezes)
   const ortModule = await import('onnxruntime-web/wasm');
   const ort = (ortModule.default || ortModule) as unknown as {
     env: {
@@ -528,13 +586,14 @@ export async function synthesizeWithBrowserPiper(
         numThreads?: number;
         proxy?: boolean;
         simd?: boolean;
+        initTimeout?: number;
         wasmPaths?: string | Record<string, string>;
       };
     };
     Tensor: new (type: string, data: ArrayLike<number | bigint>, dims: number[]) => unknown;
     InferenceSession: {
       create: (
-        buf: ArrayBuffer,
+        buf: Uint8Array,
         opts: { executionProviders: string[] }
       ) => Promise<{
         run: (feeds: Record<string, unknown>) => Promise<{ output: { data: Float32Array } }>;
@@ -547,8 +606,9 @@ export async function synthesizeWithBrowserPiper(
     if ('allowLocalModels' in ort.env) ort.env.allowLocalModels = false;
     if (ort.env.wasm) {
       ort.env.wasm.numThreads = 1;
-      ort.env.wasm.proxy = false;
+      ort.env.wasm.proxy = true;
       ort.env.wasm.simd = useSimd;
+      ort.env.wasm.initTimeout = 30_000;
       ort.env.wasm.wasmPaths = {
         'ort-wasm-simd.wasm': ortWasmBlobUrl,
         'ort-wasm.wasm': ortWasmBlobUrl
@@ -556,7 +616,7 @@ export async function synthesizeWithBrowserPiper(
     }
   }
 
-  // 4. Load / create ONNX InferenceSession for selected voice
+  // 4. Load / create ONNX InferenceSession in background worker for selected voice
   if (!cachedSessionState || cachedSessionState.voiceId !== voiceSpec.id) {
     if (cachedSessionState?.session?.release) {
       await cachedSessionState.session.release().catch(() => {});
@@ -573,10 +633,12 @@ export async function synthesizeWithBrowserPiper(
       100,
       true,
       undefined,
-      signal
+      signal,
+      true
     );
     const config = JSON.parse(new TextDecoder().decode(configBuf)) as PiperModelConfig;
 
+    // Do not pin 60-114 MB .onnx models in JS RAM; OPFS caches them on disk and Worker holds the session
     const modelBuf = await ensureCachedBuffer(
       onnxFilename,
       [voiceSpec.onnxUrl],
@@ -585,13 +647,28 @@ export async function synthesizeWithBrowserPiper(
       (loaded, total) => {
         onProgress?.(formatDownloadStatus(`Se descarcă vocea ${shortVoiceName}`, loaded, total));
       },
-      signal
+      signal,
+      false
     );
 
     throwIfAborted(signal);
-    onProgress?.(`Se încarcă vocea ${shortVoiceName}...`);
-    const session = await ort.InferenceSession.create(modelBuf, {
+    onProgress?.(`Se inițializează vocea ${shortVoiceName} (poate dura 5–15 sec)...`);
+    await yieldToUi();
+
+    const modelBytes = new Uint8Array(modelBuf);
+    const sessionPromise = ort.InferenceSession.create(modelBytes, {
       executionProviders: ['wasm']
+    });
+
+    const session = await raceWithAbortAndTimeout(
+      sessionPromise,
+      45_000,
+      `Încărcarea modelului ${shortVoiceName} a depășit limita de memorie/timp a dispozitivului.`,
+      signal
+    ).catch((err) => {
+      // If aborted or timed out while worker finishes creating session, release it when settled
+      sessionPromise.then((s) => s.release?.().catch(() => {})).catch(() => {});
+      throw err;
     });
 
     cachedSessionState = {
@@ -622,6 +699,7 @@ export async function synthesizeWithBrowserPiper(
         ? `Se generează pronunția (${i + 1}/${chunks.length})...`
         : 'Se generează pronunția românească...'
     );
+    await yieldToUi();
 
     const phonemeIds = await phonemizeChunk(
       chunks[i],
@@ -647,7 +725,12 @@ export async function synthesizeWithBrowserPiper(
       feeds.sid = new ort.Tensor('int64', BigInt64Array.from([0n]), [1]);
     }
 
-    const result = await session.run(feeds);
+    const result = await raceWithAbortAndTimeout(
+      session.run(feeds),
+      45_000,
+      'Sinteza audio a expirat pe acest dispozitiv.',
+      signal
+    );
     pcms.push(result.output.data);
   }
 
