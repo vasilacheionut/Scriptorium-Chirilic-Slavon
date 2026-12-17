@@ -221,7 +221,7 @@ def generate_piper_wav(text: str, model_path: Path, rate: float, out_path: Path)
     cmd = [
         str(PIPER_BIN),
         "--model", str(model_path),
-        "--length_scale", str(length_scale),
+        "--length-scale", str(length_scale),
         "--output_file", str(tmp_path),
     ]
     try:
@@ -245,6 +245,17 @@ class ScriptoriumHandler(SimpleHTTPRequestHandler):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(BASE_DIR), **kwargs)
+
+    def end_headers(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
+        super().end_headers()
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.end_headers()
 
     def do_GET(self):
         parsed = urlparse(self.path)

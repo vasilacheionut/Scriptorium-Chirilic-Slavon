@@ -23,6 +23,11 @@ import {
   EXAMPLES,
   SPECIAL_KEYBOARD_CHARS
 } from '../data/paleography';
+import {
+  BROWSER_PIPER_VOICES,
+  getCachedBrowserVoiceIds,
+  synthesizeWithBrowserPiper
+} from '../utils/browserTts';
 
 interface TransliteratorViewProps {
   inputText: string;
@@ -59,11 +64,16 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
   const [leftLangMode, setLeftLangMode] = useState<'ro' | 'slav'>('ro');
   const [rightLangMode, setRightLangMode] = useState<'ro' | 'slav'>('ro');
   const [speechRate, setSpeechRate] = useState<number>(0.95);
+  const [ttsEngine, setTtsEngine] = useState<'server' | 'piper_browser' | 'system'>('piper_browser');
+  const [selectedPiperBrowserVoice, setSelectedPiperBrowserVoice] = useState<string>('ro_RO-mihai-medium');
+  const [cachedPiperVoices, setCachedPiperVoices] = useState<string[]>([]);
+  const [ttsProgressMsg, setTtsProgressMsg] = useState<string | null>(null);
   const [browserVoices, setBrowserVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [selectedBrowserVoiceIdx, setSelectedBrowserVoiceIdx] = useState<number>(0);
   const [serverVoices, setServerVoices] = useState<ServerVoiceMeta[]>([]);
   const [selectedServerVoice, setSelectedServerVoice] = useState<string>('alina');
   const [hasServerTTS, setHasServerTTS] = useState<boolean>(false);
+  const [serverBaseUrl, setServerBaseUrl] = useState<string>('');
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
 
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -104,17 +114,27 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     }
   };
 
-  const checkServerTTS = async () => {
-    if (typeof window !== 'undefined' && window.location.hostname.endsWith('github.io')) {
+  const refreshCachedPiperVoices = async () => {
+    const cached = await getCachedBrowserVoiceIds();
+    setCachedPiperVoices(cached);
+  };
+
+  const checkServerTTS = async (explicitBaseUrl?: string) => {
+    const isGitHubPages =
+      typeof window !== 'undefined' && window.location.hostname.endsWith('github.io');
+
+    if (isGitHubPages && !explicitBaseUrl) {
       setHasServerTTS(false);
-      return;
+      return false;
     }
+
+    const base = explicitBaseUrl ?? '';
     try {
-      const resp = await fetch('/api/tts-status');
+      const resp = await fetch(`${base}/api/tts-status`);
       const contentType = resp.headers.get('content-type') || '';
       if (!resp.ok || !contentType.includes('application/json')) {
         setHasServerTTS(false);
-        return;
+        return false;
       }
       const data = await resp.json();
       if (data.server_tts && Array.isArray(data.voices) && data.voices.length > 0) {
@@ -126,20 +146,26 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
               engine: 'server'
             }));
         setServerVoices(detailed);
+        setServerBaseUrl(base);
         setHasServerTTS(true);
+        setTtsEngine('server');
         if (!detailed.some((v) => v.id === selectedServerVoice)) {
           setSelectedServerVoice(detailed[0].id);
         }
+        return true;
       } else {
         setHasServerTTS(false);
+        return false;
       }
     } catch {
       setHasServerTTS(false);
+      return false;
     }
   };
 
   useEffect(() => {
     loadBrowserVoices();
+    refreshCachedPiperVoices();
     checkServerTTS();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.onvoiceschanged = loadBrowserVoices;
@@ -157,7 +183,27 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
+    setTtsProgressMsg(null);
     setIsSpeaking(false);
+  };
+
+  const playAudioBlob = async (blob: Blob, rate: number) => {
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    audio.playbackRate = rate;
+    audio.preservesPitch = true;
+    currentAudioRef.current = audio;
+    audio.onended = () => {
+      URL.revokeObjectURL(url);
+      setIsSpeaking(false);
+      setTtsProgressMsg(null);
+    };
+    audio.onerror = () => {
+      URL.revokeObjectURL(url);
+      setIsSpeaking(false);
+      setTtsProgressMsg(null);
+    };
+    await audio.play();
   };
 
   const speakText = async (rawText: string, langMode: 'ro' | 'slav') => {
@@ -168,38 +214,52 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     stopAudio();
 
     const textToRead = preparePhoneticForSpeech(rawText, langMode, decodeMode);
-    const voiceToUse = langMode === 'slav' ? 'slav' : selectedServerVoice;
 
-    if (hasServerTTS) {
+    // 1. Local Python server (Edge-TTS + local Piper) if connected
+    if (ttsEngine === 'server' && hasServerTTS) {
+      const voiceToUse = langMode === 'slav' ? 'slav' : selectedServerVoice;
       try {
         setIsSpeaking(true);
-        onNotify(`Se generează audio (${voiceToUse})...`);
-        const resp = await fetch('/api/tts', {
+        setTtsProgressMsg(`Se generează audio pe server (${voiceToUse})...`);
+        const resp = await fetch(`${serverBaseUrl}/api/tts`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text: textToRead, voice: voiceToUse, rate: speechRate })
         });
         if (!resp.ok) throw new Error('Eroare server TTS');
         const blob = await resp.blob();
-        const url = URL.createObjectURL(blob);
-        const audio = new Audio(url);
-        currentAudioRef.current = audio;
-        audio.onended = () => {
-          URL.revokeObjectURL(url);
-          setIsSpeaking(false);
-        };
-        audio.onerror = () => {
-          URL.revokeObjectURL(url);
-          setIsSpeaking(false);
-        };
-        await audio.play();
+        setTtsProgressMsg(null);
+        await playAudioBlob(blob, 1.0);
         return;
       } catch {
         setIsSpeaking(false);
-        onNotify('Serverul TTS nu a răspuns; se folosește vocea sistemului.');
+        setTtsProgressMsg(null);
+        onNotify('Serverul local nu a răspuns; trec pe vocea românească din browser.');
       }
     }
 
+    // 2. Browser Neural Piper WASM (works on GitHub Pages without any server!)
+    if (ttsEngine === 'piper_browser' || (ttsEngine === 'server' && !hasServerTTS)) {
+      const piperVoiceId =
+        langMode === 'slav' ? 'ru_RU-dmitri-medium' : selectedPiperBrowserVoice;
+      try {
+        setIsSpeaking(true);
+        const wavBlob = await synthesizeWithBrowserPiper(textToRead, piperVoiceId, (status) => {
+          setTtsProgressMsg(status);
+        });
+        await refreshCachedPiperVoices();
+        setTtsProgressMsg(null);
+        await playAudioBlob(wavBlob, speechRate);
+        return;
+      } catch (err) {
+        setIsSpeaking(false);
+        setTtsProgressMsg(null);
+        const msg = err instanceof Error ? err.message : 'Eroare Piper WASM';
+        onNotify(`${msg} Se folosește vocea sistemului.`);
+      }
+    }
+
+    // 3. System Web Speech API fallback
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const utter = new SpeechSynthesisUtterance(textToRead);
       if (langMode === 'slav') {
@@ -388,79 +448,145 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
         </div>
 
         {/* Audio & Voice Controls */}
-        <div className="pt-3 border-t border-[#e8e2d5] flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-4 text-sm text-[#57514b]">
-            <span>
-              Motor vocal:{' '}
-              <strong className="text-[#1c1917] font-medium">
-                {hasServerTTS
-                  ? `Server Python activ (${serverVoices.length} voci)`
-                  : 'Sinteză browser (Web Speech API)'}
-              </strong>
-            </span>
-            {hasServerTTS && (
+        <div className="pt-3 border-t border-[#e8e2d5] space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-3 text-sm text-[#57514b]">
               <label className="flex items-center gap-2">
-                <span>Voce server:</span>
+                <span className="font-medium whitespace-nowrap">Motor vocal:</span>
                 <select
-                  value={selectedServerVoice}
-                  onChange={(e) => setSelectedServerVoice(e.target.value)}
-                  className="px-2.5 py-1.5 text-sm bg-[#fcfbf7] text-[#1c1917] border border-[#ddd6c8] rounded-lg"
+                  value={ttsEngine}
+                  onChange={(e) =>
+                    setTtsEngine(e.target.value as 'server' | 'piper_browser' | 'system')
+                  }
+                  className="px-2.5 py-1.5 text-sm bg-[#fcfbf7] text-[#1c1917] border border-[#ddd6c8] rounded-lg font-medium"
                 >
-                  {serverVoices.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.label}
-                    </option>
-                  ))}
+                  <option value="piper_browser">
+                    Voci Românești în Browser (Piper Neural — fără server)
+                  </option>
+                  <option value="server" disabled={!hasServerTTS}>
+                    {hasServerTTS
+                      ? `Server Python PC (${serverVoices.length} voci)`
+                      : 'Server Python PC (neconectat)'}
+                  </option>
+                  <option value="system">Voce sistem (Web Speech API)</option>
                 </select>
               </label>
-            )}
-            <label className="flex items-center gap-2">
-              <span>Voce sistem:</span>
-              <select
-                value={selectedBrowserVoiceIdx}
-                onChange={(e) => setSelectedBrowserVoiceIdx(Number(e.target.value))}
-                className="px-2.5 py-1.5 text-sm bg-[#fcfbf7] text-[#1c1917] border border-[#ddd6c8] rounded-lg max-w-[230px]"
+
+              {ttsEngine === 'piper_browser' && (
+                <label className="flex items-center gap-2">
+                  <span>Voce română:</span>
+                  <select
+                    value={selectedPiperBrowserVoice}
+                    onChange={(e) => setSelectedPiperBrowserVoice(e.target.value)}
+                    className="px-2.5 py-1.5 text-sm bg-[#fcfbf7] text-[#1c1917] border border-[#ddd6c8] rounded-lg"
+                  >
+                    {BROWSER_PIPER_VOICES.filter((v) => v.lang === 'ro').map((v) => {
+                      const isCached = cachedPiperVoices.includes(v.id);
+                      return (
+                        <option key={v.id} value={v.id}>
+                          {v.label} {isCached ? '· În cache' : `· ${v.sizeHint}`}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+              )}
+
+              {ttsEngine === 'server' && hasServerTTS && (
+                <label className="flex items-center gap-2">
+                  <span>Voce server:</span>
+                  <select
+                    value={selectedServerVoice}
+                    onChange={(e) => setSelectedServerVoice(e.target.value)}
+                    className="px-2.5 py-1.5 text-sm bg-[#fcfbf7] text-[#1c1917] border border-[#ddd6c8] rounded-lg"
+                  >
+                    {serverVoices.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              {ttsEngine === 'system' && (
+                <label className="flex items-center gap-2">
+                  <span>Voce sistem:</span>
+                  <select
+                    value={selectedBrowserVoiceIdx}
+                    onChange={(e) => setSelectedBrowserVoiceIdx(Number(e.target.value))}
+                    className="px-2.5 py-1.5 text-sm bg-[#fcfbf7] text-[#1c1917] border border-[#ddd6c8] rounded-lg max-w-[230px]"
+                  >
+                    {browserVoices.length === 0 ? (
+                      <option value={0}>Voce implicită browser</option>
+                    ) : (
+                      browserVoices.map((v, idx) => (
+                        <option key={`${v.name}-${idx}`} value={idx}>
+                          {v.name} ({v.lang})
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </label>
+              )}
+
+              {!hasServerTTS && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await checkServerTTS('http://127.0.0.1:8000');
+                    if (ok) {
+                      onNotify('Conectat la serverul Python de pe PC (http://127.0.0.1:8000).');
+                    } else {
+                      onNotify(
+                        'Serverul PC nu a răspuns pe http://127.0.0.1:8000 (verifică start.sh și versiunea cu CORS din Audit & Cod).'
+                      );
+                    }
+                  }}
+                  className="px-3 py-1.5 text-xs font-medium border border-[#ddd6c8] rounded-lg bg-[#f9f6ef] hover:border-[#8b231a] text-[#1c1917] cursor-pointer whitespace-nowrap shrink-0"
+                  title="Conectează aplicația live la server.py pornit pe calculatorul tău"
+                >
+                  Conectează server PC
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  checkServerTTS(serverBaseUrl || undefined);
+                  loadBrowserVoices();
+                  refreshCachedPiperVoices();
+                  onNotify('Lista vocilor a fost reîmprospătată.');
+                }}
+                className="p-2 border border-[#ddd6c8] rounded-lg hover:border-[#8b231a] bg-[#fcfbf7] cursor-pointer"
+                title="Reîncarcă vocile disponibile"
+                aria-label="Reîncarcă vocile disponibile"
               >
-                {browserVoices.length === 0 ? (
-                  <option value={0}>Voce implicită browser</option>
-                ) : (
-                  browserVoices.map((v, idx) => (
-                    <option key={`${v.name}-${idx}`} value={idx}>
-                      {v.name} ({v.lang})
-                    </option>
-                  ))
-                )}
-              </select>
+                <RefreshCw className="w-4 h-4 text-[#57514b]" />
+              </button>
+            </div>
+
+            <label className="flex items-center gap-3 text-sm text-[#57514b]">
+              <span className="whitespace-nowrap tabular-nums">
+                Viteză citire: <strong className="text-[#1c1917]">{speechRate.toFixed(2)}×</strong>
+              </span>
+              <input
+                type="range"
+                min="0.7"
+                max="1.3"
+                step="0.05"
+                value={speechRate}
+                onChange={(e) => setSpeechRate(parseFloat(e.target.value))}
+                className="accent-[#8b231a] cursor-pointer"
+              />
             </label>
-            <button
-              type="button"
-              onClick={() => {
-                checkServerTTS();
-                loadBrowserVoices();
-                onNotify('Lista vocilor a fost reîmprospătată.');
-              }}
-              className="p-2 border border-[#ddd6c8] rounded-lg hover:border-[#8b231a] bg-[#fcfbf7] cursor-pointer"
-              title="Reîncarcă vocile disponibile"
-              aria-label="Reîncarcă vocile disponibile"
-            >
-              <RefreshCw className="w-4 h-4 text-[#57514b]" />
-            </button>
           </div>
 
-          <label className="flex items-center gap-3 text-sm text-[#57514b]">
-            <span className="whitespace-nowrap tabular-nums">
-              Viteză citire: <strong className="text-[#1c1917]">{speechRate.toFixed(2)}×</strong>
-            </span>
-            <input
-              type="range"
-              min="0.7"
-              max="1.3"
-              step="0.05"
-              value={speechRate}
-              onChange={(e) => setSpeechRate(parseFloat(e.target.value))}
-              className="accent-[#8b231a] cursor-pointer"
-            />
-          </label>
+          {ttsProgressMsg && (
+            <div className="text-xs font-medium text-[#8b231a] tabular-nums">
+              {ttsProgressMsg}
+            </div>
+          )}
         </div>
       </section>
 
