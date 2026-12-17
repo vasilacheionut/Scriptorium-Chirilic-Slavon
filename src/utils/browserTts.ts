@@ -78,7 +78,7 @@ export const BROWSER_PIPER_VOICES: BrowserPiperVoice[] = [
   },
   {
     id: 'ro_RO-raluca-high',
-    label: 'Raluca (Feminin High)',
+    label: 'Raluca (High · Lent mobil)',
     lang: 'ro',
     sizeHint: '114 MB',
     urls: [
@@ -122,15 +122,9 @@ const ORT_BASIC_URLS = [
 ];
 
 const memoryFileCache = new Map<string, ArrayBuffer>();
-let ortWasmBlobUrl: string | null = null;
-let cachedSessionState: {
-  voiceId: string;
-  session: {
-    run: (feeds: Record<string, unknown>) => Promise<{ output: { data: Float32Array } }>;
-    release?: () => Promise<void>;
-  };
-  config: PiperModelConfig;
-} | null = null;
+let activeWorker: Worker | null = null;
+let workerLoadedVoiceId: string | null = null;
+let nextRequestId = 1;
 
 function createAbortError(message = 'Operație oprită.'): Error {
   const err = new Error(message);
@@ -173,6 +167,23 @@ async function getOpfsSubdir(name: string, create = false): Promise<FileSystemDi
   } catch {
     return null;
   }
+}
+
+function terminateActiveWorker(): void {
+  if (activeWorker) {
+    activeWorker.terminate();
+    activeWorker = null;
+  }
+  workerLoadedVoiceId = null;
+}
+
+function getOrCreateWorker(): Worker {
+  if (!activeWorker) {
+    activeWorker = new Worker(new URL('../workers/piperWorker.ts', import.meta.url), {
+      type: 'module'
+    });
+  }
+  return activeWorker;
 }
 
 export async function getCachedBrowserVoiceIds(): Promise<string[]> {
@@ -219,10 +230,7 @@ export async function getBrowserTtsCacheStats(): Promise<BrowserTtsCacheStats> {
 
 export async function clearBrowserTtsCache(): Promise<void> {
   memoryFileCache.clear();
-  if (cachedSessionState?.session?.release) {
-    await cachedSessionState.session.release().catch(() => {});
-  }
-  cachedSessionState = null;
+  terminateActiveWorker();
 
   if (!isOpfsAvailable()) return;
   try {
@@ -267,7 +275,6 @@ async function writeCachedClip(voiceId: string, text: string, blob: Blob): Promi
   const dir = await getOpfsSubdir('piper_clips', true);
   if (!dir) return;
   try {
-    // Keep clip cache tidy (max 25 recent clips)
     const keys: string[] = [];
     const entries = (dir as unknown as { keys: () => AsyncIterable<string> }).keys();
     for await (const name of entries) {
@@ -324,7 +331,6 @@ async function fetchBufferWithProgress(
         throw new Error(`HTTP ${resp.status} la descărcare`);
       }
 
-      // Guard against SPA 404 HTML fallback when probing local ./voci/
       const contentType = (resp.headers.get('Content-Type') || '').toLowerCase();
       if (isLocalSameOrigin && contentType.includes('text/html')) {
         throw new Error('Fișierul nu există în folderul local voci/.');
@@ -388,7 +394,7 @@ async function fetchBufferWithProgress(
 
 function yieldToUi(): Promise<void> {
   return new Promise((resolve) => {
-    window.setTimeout(resolve, 20);
+    window.setTimeout(resolve, 16);
   });
 }
 
@@ -499,6 +505,51 @@ async function ensureCachedBuffer(
   return buf;
 }
 
+/**
+ * Ensures a large binary file (such as a 63-114 MB .onnx voice model) is present in OPFS
+ * without holding it in main-thread memory when OPFS is available. Returns an ArrayBuffer
+ * ONLY if OPFS was unavailable/failed so the caller can transfer it to the Worker.
+ */
+async function ensureModelInOpfsOrReturnBuffer(
+  filename: string,
+  urls: string[],
+  minBytes: number,
+  onProgress?: (loadedBytes: number, totalBytes: number) => void,
+  signal?: AbortSignal
+): Promise<{ savedInOpfs: boolean; fallbackBuffer?: ArrayBuffer }> {
+  throwIfAborted(signal);
+
+  const dir = await getOpfsSubdir('piper', true);
+  if (dir) {
+    try {
+      const handle = await dir.getFileHandle(filename);
+      const file = await handle.getFile();
+      if (file.size >= minBytes) {
+        return { savedInOpfs: true };
+      }
+      await dir.removeEntry(filename).catch(() => {});
+    } catch {
+      await dir.removeEntry(filename).catch(() => {});
+    }
+  }
+
+  const buf = await fetchBufferWithProgress(urls, minBytes, onProgress, signal);
+
+  if (dir) {
+    try {
+      const handle = await dir.getFileHandle(filename, { create: true });
+      const writable = await handle.createWritable();
+      await writable.write(new Blob([buf]));
+      await writable.close();
+      return { savedInOpfs: true };
+    } catch {
+      // Fall back to transferring buffer directly to the Worker
+    }
+  }
+
+  return { savedInOpfs: false, fallbackBuffer: buf };
+}
+
 function formatDownloadStatus(
   prefix: string,
   loaded: number,
@@ -516,8 +567,8 @@ function splitIntoChunks(text: string): string[] {
   const trimmed = text.trim();
   if (!trimmed) return [];
 
-  // Split into short clause-sized segments (<= 60 chars) so mobile VITS inference
-  // stays fast (quadratic attention savings) and first audio begins streaming promptly.
+  // Keep the very first chunk short (<= 38 chars) so mobile VITS starts audio quickly,
+  // and subsequent chunks <= 58 chars to avoid O(N^2) attention bottlenecks on single-core WASM.
   const clauses = trimmed.match(/[^.!?,;:…\n]+[.!?,;:…]*\s*/g) ?? [trimmed];
   const chunks: string[] = [];
   let current = '';
@@ -529,16 +580,16 @@ function splitIntoChunks(text: string): string[] {
   };
 
   for (const clause of clauses) {
-    const limit = chunks.length === 0 ? 55 : 68;
+    const limit = chunks.length === 0 ? 38 : 58;
     if (current && (current + clause).length > limit) {
       pushCurrent();
     }
-    const activeLimit = chunks.length === 0 ? 55 : 68;
+    const activeLimit = chunks.length === 0 ? 38 : 58;
     if (clause.length > activeLimit) {
       pushCurrent();
       let piece = '';
       for (const word of clause.split(/\s+/)) {
-        const wordLimit = chunks.length === 0 ? 55 : 68;
+        const wordLimit = chunks.length === 0 ? 38 : 58;
         if (piece && `${piece} ${word}`.length > wordLimit) {
           const p = piece.trim();
           if (p) chunks.push(p);
@@ -601,7 +652,6 @@ async function phonemizeBatch(
 ): Promise<number[][]> {
   throwIfAborted(signal);
 
-  // Unpack 18 MB /espeak-ng-data ONCE for all sentences in one pass
   const inputJson = JSON.stringify(chunks.map((c) => ({ text: c.trim() })));
   const sentencePhonemes: number[][] = [];
   const stderrLines: string[] = [];
@@ -664,7 +714,7 @@ export async function synthesizeWithBrowserPiper(
     BROWSER_PIPER_VOICES.find((v) => v.id === voiceId) || BROWSER_PIPER_VOICES[0];
   const shortVoiceName = voiceSpec.label.split('(')[0].trim();
 
-  // 0. Instant replay from OPFS tts_cache if already synthesized earlier
+  // 0. Instant replay from OPFS clip cache
   const cachedClip = await readCachedClip(voiceSpec.id, text);
   if (cachedClip) {
     onProgress?.(`Redare instantanee din cache (${shortVoiceName})`, 100);
@@ -672,31 +722,28 @@ export async function synthesizeWithBrowserPiper(
     return cachedClip;
   }
 
-  // 1. Ensure ONNX Runtime WASM binary (cached in OPFS, exposed via Blob URL)
+  // 1. Ensure ONNX Runtime WASM binary is cached in OPFS (or held for Worker transfer)
   const useSimd = supportsWasmSimd();
   const ortFileName = useSimd ? 'ort-wasm-simd.wasm' : 'ort-wasm.wasm';
   const ortUrls = useSimd ? ORT_SIMD_URLS : ORT_BASIC_URLS;
 
-  if (!ortWasmBlobUrl) {
-    onProgress?.('Se pregătește motorul audio ONNX...', 5);
-    const ortWasmBuf = await ensureCachedBuffer(
-      ortFileName,
-      ortUrls,
-      1_000_000,
-      false,
-      (loaded, total) => {
-        const info = formatDownloadStatus('Se descarcă motorul ONNX', loaded, total);
-        onProgress?.(info.label, info.pct !== undefined ? Math.round(info.pct * 0.15) : undefined);
-      },
-      signal,
-      false
-    );
-    ortWasmBlobUrl = URL.createObjectURL(
-      new Blob([ortWasmBuf], { type: 'application/wasm' })
-    );
+  let ortWasmBufForTransfer: ArrayBuffer | undefined;
+  onProgress?.('Se pregătește motorul audio ONNX...', 5);
+  const ortOpfsReady = await ensureModelInOpfsOrReturnBuffer(
+    ortFileName,
+    ortUrls,
+    1_000_000,
+    (loaded, total) => {
+      const info = formatDownloadStatus('Se descarcă motorul ONNX', loaded, total);
+      onProgress?.(info.label, info.pct !== undefined ? Math.round(info.pct * 0.15) : undefined);
+    },
+    signal
+  );
+  if (!ortOpfsReady.savedInOpfs) {
+    ortWasmBufForTransfer = ortOpfsReady.fallbackBuffer;
   }
 
-  // 2. Ensure Piper phonemizer WASM + eSpeak data (cached in OPFS)
+  // 2. Ensure Piper phonemizer WASM + eSpeak data
   onProgress?.('Se pregătește dicționarul fonetic...', 18);
   const piperWasmBuf = await ensureCachedBuffer(
     'piper_phonemize.wasm',
@@ -724,129 +771,49 @@ export async function synthesizeWithBrowserPiper(
     true
   );
 
-  // 3. Import ONNX Runtime & configure background proxy Worker
-  const ortModule = await import('onnxruntime-web/wasm');
-  const ort = (ortModule.default || ortModule) as unknown as {
-    env: {
-      allowLocalModels?: boolean;
-      wasm?: {
-        numThreads?: number;
-        proxy?: boolean;
-        simd?: boolean;
-        initTimeout?: number;
-        wasmPaths?: string | Record<string, string>;
-      };
-    };
-    Tensor: new (type: string, data: ArrayLike<number | bigint>, dims: number[]) => unknown;
-    InferenceSession: {
-      create: (
-        buf: Uint8Array,
-        opts: {
-          executionProviders: string[];
-          graphOptimizationLevel?: string;
-          enableCpuMemArena?: boolean;
-          enableMemPattern?: boolean;
-        }
-      ) => Promise<{
-        run: (feeds: Record<string, unknown>) => Promise<{ output: { data: Float32Array } }>;
-        release?: () => Promise<void>;
-      }>;
-    };
-  };
+  // 3. Ensure selected voice config + ONNX model are in OPFS (or held for transfer if OPFS unavailable)
+  const onnxFilename = `${voiceSpec.id}.onnx`;
+  const jsonFilename = `${onnxFilename}.json`;
 
-  if (ort.env) {
-    if ('allowLocalModels' in ort.env) ort.env.allowLocalModels = false;
-    if (ort.env.wasm) {
-      const canThread =
-        typeof SharedArrayBuffer !== 'undefined' &&
-        typeof self !== 'undefined' &&
-        Boolean(self.crossOriginIsolated);
-      ort.env.wasm.numThreads = canThread ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
-      ort.env.wasm.proxy = true;
-      ort.env.wasm.simd = useSimd;
-      ort.env.wasm.initTimeout = 30_000;
-      ort.env.wasm.wasmPaths = {
-        'ort-wasm-simd.wasm': ortWasmBlobUrl,
-        'ort-wasm.wasm': ortWasmBlobUrl
-      };
-    }
-  }
+  onProgress?.(`Se pregătește vocea ${shortVoiceName}...`, 48);
+  const configBuf = await ensureCachedBuffer(
+    jsonFilename,
+    voiceSpec.urls.map((u) => `${u}.json`),
+    100,
+    true,
+    undefined,
+    signal,
+    true
+  );
+  const config = JSON.parse(new TextDecoder().decode(configBuf)) as PiperModelConfig;
 
-  // 4. Load / create ONNX InferenceSession in background worker for selected voice
-  if (!cachedSessionState || cachedSessionState.voiceId !== voiceSpec.id) {
-    if (cachedSessionState?.session?.release) {
-      await cachedSessionState.session.release().catch(() => {});
-    }
-    cachedSessionState = null;
-
-    const onnxFilename = `${voiceSpec.id}.onnx`;
-    const jsonFilename = `${onnxFilename}.json`;
-
-    onProgress?.(`Se pregătește vocea ${shortVoiceName}...`, 48);
-    const configBuf = await ensureCachedBuffer(
-      jsonFilename,
-      voiceSpec.urls.map((u) => `${u}.json`),
-      100,
-      true,
-      undefined,
-      signal,
-      true
-    );
-    const config = JSON.parse(new TextDecoder().decode(configBuf)) as PiperModelConfig;
-
-    // Do not pin 63-114 MB .onnx models in JS RAM; OPFS caches them on disk and Worker holds the session
-    const modelBuf = await ensureCachedBuffer(
+  let modelBufForTransfer: ArrayBuffer | undefined;
+  if (workerLoadedVoiceId !== voiceSpec.id) {
+    const modelRes = await ensureModelInOpfsOrReturnBuffer(
       onnxFilename,
       voiceSpec.urls,
       1_000_000,
-      false,
       (loaded, total) => {
         const info = formatDownloadStatus(`Se descarcă vocea ${shortVoiceName}`, loaded, total);
         onProgress?.(info.label, info.pct !== undefined ? 50 + Math.round(info.pct * 0.35) : undefined);
       },
-      signal,
-      false
-    );
-
-    throwIfAborted(signal);
-    onProgress?.(`Se inițializează vocea ${shortVoiceName}...`, 88);
-    await yieldToUi();
-
-    const modelBytes = new Uint8Array(modelBuf);
-    const sessionPromise = ort.InferenceSession.create(modelBytes, {
-      executionProviders: ['wasm'],
-      graphOptimizationLevel: 'all',
-      enableCpuMemArena: true,
-      enableMemPattern: true
-    });
-
-    const session = await raceWithAbortAndTimeout(
-      sessionPromise,
-      60_000,
-      `Încărcarea modelului ${shortVoiceName} a depășit limita de memorie/timp a dispozitivului.`,
       signal
-    ).catch((err) => {
-      sessionPromise.then((s) => s.release?.().catch(() => {})).catch(() => {});
-      throw err;
-    });
-
-    cachedSessionState = {
-      voiceId: voiceSpec.id,
-      session,
-      config
-    };
+    );
+    if (!modelRes.savedInOpfs) {
+      modelBufForTransfer = modelRes.fallbackBuffer;
+    }
   }
 
-  const { session, config } = cachedSessionState;
+  // 4. Split & phonemize chunks
   const chunks = splitIntoChunks(text);
   if (chunks.length === 0) {
     throw new Error('Nu există text de citit.');
   }
 
-  onProgress?.('Se analizează fonetica textului...', 90);
+  onProgress?.('Se analizează fonetica textului...', 86);
   await yieldToUi();
 
-  const sentencePhonemes = await phonemizeBatch(
+  const phonemeChunks = await phonemizeBatch(
     chunks,
     config.espeak?.voice || 'ro',
     piperWasmBuf,
@@ -854,74 +821,171 @@ export async function synthesizeWithBrowserPiper(
     signal
   );
 
-  const pcms: Float32Array[] = [];
+  throwIfAborted(signal);
+
+  // 5. Execute ONNX model inside dedicated Web Worker (zero silent hangs, zero UI freeze)
+  const worker = getOrCreateWorker();
+  const requestId = nextRequestId++;
   const sampleRate = config.audio?.sample_rate || 22050;
-  const noiseScale = config.inference?.noise_scale ?? 0.667;
-  const lengthScale = config.inference?.length_scale ?? 1.0;
-  const noiseW = config.inference?.noise_w ?? 0.8;
-  const hasSpeakerId = Boolean(
-    config.speaker_id_map && Object.keys(config.speaker_id_map).length > 0
-  );
+  const pcms: Float32Array[] = new Array(phonemeChunks.length);
 
-  for (let i = 0; i < sentencePhonemes.length; i++) {
-    throwIfAborted(signal);
-    const pct = 90 + Math.round(((i + 0.5) / sentencePhonemes.length) * 9);
-    const baseLabel =
-      sentencePhonemes.length > 1
-        ? `Se sintetizează (${i + 1}/${sentencePhonemes.length})`
-        : `Se sintetizează cu ${shortVoiceName}`;
-    onProgress?.(`${baseLabel}...`, pct);
-    await yieldToUi();
-
-    const phonemeIds = sentencePhonemes[i];
-    const feeds: Record<string, unknown> = {
-      input: new ort.Tensor(
-        'int64',
-        BigInt64Array.from(phonemeIds.map((id) => BigInt(id))),
-        [1, phonemeIds.length]
-      ),
-      input_lengths: new ort.Tensor('int64', BigInt64Array.from([BigInt(phonemeIds.length)]), [1]),
-      scales: new ort.Tensor('float32', Float32Array.from([noiseScale, lengthScale, noiseW]), [3])
-    };
-
-    if (hasSpeakerId) {
-      feeds.sid = new ort.Tensor('int64', BigInt64Array.from([0n]), [1]);
-    }
-
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    let currentBaseLabel = `Se inițializează vocea ${shortVoiceName}`;
+    let currentPct = 88;
     let elapsedSec = 0;
+
+    onProgress?.(`${currentBaseLabel}...`, currentPct);
+
     const tickTimer = window.setInterval(() => {
-      if (signal?.aborted) return;
+      if (settled || signal?.aborted) return;
       elapsedSec += 1;
-      onProgress?.(`${baseLabel} · ${elapsedSec}s...`, pct);
+      onProgress?.(`${currentBaseLabel} · ${elapsedSec}s...`, currentPct);
     }, 1000);
 
-    let result: { output: { data: Float32Array } };
-    try {
-      result = await raceWithAbortAndTimeout(
-        session.run(feeds),
-        150_000,
-        'Sinteza audio a depășit timpul maxim pe acest dispozitiv.',
-        signal
-      );
-    } finally {
+    let inactivityTimer: number | undefined;
+    const resetInactivityTimer = (ms: number, timeoutMessage: string) => {
+      if (inactivityTimer !== undefined) window.clearTimeout(inactivityTimer);
+      inactivityTimer = window.setTimeout(() => {
+        if (settled) return;
+        terminateActiveWorker();
+        fail(new Error(timeoutMessage));
+      }, ms);
+    };
+
+    const cleanup = () => {
       window.clearInterval(tickTimer);
-    }
+      if (inactivityTimer !== undefined) window.clearTimeout(inactivityTimer);
+      worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
+      worker.removeEventListener('messageerror', onMessageError);
+      signal?.removeEventListener('abort', onAbort);
+    };
 
-    const pcm = result.output.data;
-    pcms.push(pcm);
+    const succeed = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve();
+    };
 
-    if (onChunkReady) {
-      const chunkWav = new Blob([pcm2wav(pcm, 1, sampleRate)], { type: 'audio/x-wav' });
-      onChunkReady(chunkWav, i, sentencePhonemes.length);
-    }
-  }
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+
+    const onAbort = () => {
+      terminateActiveWorker();
+      fail(createAbortError());
+    };
+
+    const onError = (ev: ErrorEvent) => {
+      terminateActiveWorker();
+      const detail = ev.message ? ` (${ev.message})` : '';
+      fail(new Error(`Motorul vocal din browser s-a oprit${detail}. Încearcă vocea Mihai sau vocea sistemului.`));
+    };
+
+    const onMessageError = () => {
+      terminateActiveWorker();
+      fail(new Error('Comunicarea cu motorul vocal a eșuat pe acest dispozitiv.'));
+    };
+
+    const onMessage = (ev: MessageEvent) => {
+      const data = ev.data as
+        | { type: 'progress'; requestId: number; stage: 'init' | 'chunk'; chunkIndex?: number; chunkTotal?: number }
+        | { type: 'chunk'; requestId: number; chunkIndex: number; chunkTotal: number; pcm: Float32Array; sampleRate: number }
+        | { type: 'done'; requestId: number }
+        | { type: 'error'; requestId: number; message: string };
+
+      if (!data || data.requestId !== requestId || settled) return;
+
+      if (data.type === 'progress') {
+        elapsedSec = 0;
+        if (data.stage === 'init') {
+          currentBaseLabel = `Se inițializează vocea ${shortVoiceName}`;
+          currentPct = 88;
+          resetInactivityTimer(
+            90_000,
+            `Încărcarea vocii ${shortVoiceName} a depășit limita de memorie/timp a telefonului.`
+          );
+        } else {
+          const idx = data.chunkIndex ?? 0;
+          const total = data.chunkTotal ?? phonemeChunks.length;
+          currentBaseLabel =
+            total > 1 ? `Se sintetizează (${idx + 1}/${total})` : `Se sintetizează cu ${shortVoiceName}`;
+          currentPct = 90 + Math.round(((idx + 0.4) / total) * 9);
+          resetInactivityTimer(
+            90_000,
+            `Vocea ${shortVoiceName} rulează prea lent pe acest dispozitiv. Încearcă Mihai (63 MB) sau vocea sistemului.`
+          );
+        }
+        onProgress?.(`${currentBaseLabel}...`, currentPct);
+        return;
+      }
+
+      if (data.type === 'chunk') {
+        workerLoadedVoiceId = voiceSpec.id;
+        pcms[data.chunkIndex] = data.pcm;
+        if (onChunkReady) {
+          const chunkWav = new Blob([pcm2wav(data.pcm, 1, data.sampleRate || sampleRate)], {
+            type: 'audio/x-wav'
+          });
+          onChunkReady(chunkWav, data.chunkIndex, data.chunkTotal);
+        }
+        return;
+      }
+
+      if (data.type === 'done') {
+        workerLoadedVoiceId = voiceSpec.id;
+        succeed();
+        return;
+      }
+
+      if (data.type === 'error') {
+        workerLoadedVoiceId = null;
+        fail(new Error(data.message || 'Eroare la sinteza vocală în browser.'));
+      }
+    };
+
+    signal?.addEventListener('abort', onAbort, { once: true });
+    worker.addEventListener('message', onMessage);
+    worker.addEventListener('error', onError);
+    worker.addEventListener('messageerror', onMessageError);
+
+    resetInactivityTimer(
+      90_000,
+      `Sinteza vocală cu ${shortVoiceName} a depășit timpul maxim pe acest dispozitiv.`
+    );
+
+    const transfer: Transferable[] = [];
+    if (ortWasmBufForTransfer) transfer.push(ortWasmBufForTransfer);
+    if (modelBufForTransfer) transfer.push(modelBufForTransfer);
+
+    worker.postMessage(
+      {
+        type: 'synthesize',
+        requestId,
+        voiceId: voiceSpec.id,
+        config,
+        phonemeChunks,
+        ortWasmFilename: ortFileName,
+        ortWasmBuf: ortWasmBufForTransfer,
+        modelBuf: modelBufForTransfer,
+        useSimd
+      },
+      transfer
+    );
+  });
 
   throwIfAborted(signal);
 
-  const totalLength = pcms.reduce((sum, pcm) => sum + pcm.length, 0);
+  const validPcms = pcms.filter((p): p is Float32Array => Boolean(p && p.length > 0));
+  const totalLength = validPcms.reduce((sum, pcm) => sum + pcm.length, 0);
   const merged = new Float32Array(totalLength);
   let offset = 0;
-  for (const pcm of pcms) {
+  for (const pcm of validPcms) {
     merged.set(pcm, offset);
     offset += pcm.length;
   }

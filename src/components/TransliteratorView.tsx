@@ -919,17 +919,33 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
           {ttsErrorMsg && (
             <div className="p-3 rounded-lg border border-[#d6a9a2] dark:border-[#632f28] bg-[#faf0ee] dark:bg-[#261816] text-xs text-[#6d1912] dark:text-[#f2b5ac] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <span>{ttsErrorMsg.detail}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  const errPayload = ttsErrorMsg;
-                  setTtsErrorMsg(null);
-                  speakWithSystemVoice(errPayload.text, errPayload.lang);
-                }}
-                className="px-3 py-1.5 min-h-[36px] text-xs font-medium bg-[#8b231a] dark:bg-[#b33929] text-[#fcfbf7] rounded-lg hover:bg-[#6d1912] cursor-pointer whitespace-nowrap shrink-0"
-              >
-                Folosește vocea sistemului
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {ttsEngine === 'piper_browser' && selectedPiperBrowserVoice === 'ro_RO-raluca-high' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTtsErrorMsg(null);
+                      setSelectedPiperBrowserVoice('ro_RO-mihai-medium');
+                      onNotify('Voce comutată la Mihai (63 MB, rapid pe mobil).');
+                    }}
+                    className="px-3 py-1.5 min-h-[36px] text-xs font-medium border border-[#8b231a] dark:border-[#c94a38] bg-[#fcfbf7] dark:bg-[#221f1c] text-[#8b231a] dark:text-[#e26d5c] rounded-lg hover:bg-[#f3e8e5] dark:hover:bg-[#2f1d1b] cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Încearcă Mihai (63 MB)
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const errPayload = ttsErrorMsg;
+                    setTtsErrorMsg(null);
+                    setTtsEngine('system');
+                    speakWithSystemVoice(errPayload.text, errPayload.lang);
+                  }}
+                  className="px-3 py-1.5 min-h-[36px] text-xs font-medium bg-[#8b231a] dark:bg-[#b33929] text-[#fcfbf7] rounded-lg hover:bg-[#6d1912] cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Folosește vocea sistemului
+                </button>
+              </div>
             </div>
           )}
         </div>
