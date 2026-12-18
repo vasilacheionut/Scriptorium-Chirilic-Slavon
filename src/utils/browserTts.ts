@@ -57,6 +57,16 @@ export const BROWSER_PIPER_VOICES: BrowserPiperVoice[] = [
     ]
   },
   {
+    id: 'ro_RO-liana-high',
+    label: 'Liana (High · Lent mobil)',
+    lang: 'ro',
+    sizeHint: '114 MB',
+    urls: [
+      ...localVoiceUrls('ro_RO-liana-high.onnx'),
+      'https://huggingface.co/eduardem/piper-liana-romanian/resolve/main/voices/liana-high/ro_RO-liana-high.onnx'
+    ]
+  },
+  {
     id: 'ro_RO-sanda-medium',
     label: 'Sanda (Feminin)',
     lang: 'ro',
@@ -699,6 +709,88 @@ async function phonemizeBatch(
   }
 
   return sentencePhonemes;
+}
+
+export async function downloadBrowserPiperVoice(
+  voiceId: string,
+  onProgress?: (statusText: string, percent?: number) => void,
+  signal?: AbortSignal
+): Promise<boolean> {
+  throwIfAborted(signal);
+  const voiceSpec =
+    BROWSER_PIPER_VOICES.find((v) => v.id === voiceId) || BROWSER_PIPER_VOICES[0];
+  const shortVoiceName = voiceSpec.label.split('(')[0].trim();
+
+  const useSimd = supportsWasmSimd();
+  const ortFileName = useSimd ? 'ort-wasm-simd.wasm' : 'ort-wasm.wasm';
+  const ortUrls = useSimd ? ORT_SIMD_URLS : ORT_BASIC_URLS;
+
+  onProgress?.('Se pregătește motorul audio ONNX...', 5);
+  await ensureModelInOpfsOrReturnBuffer(
+    ortFileName,
+    ortUrls,
+    1_000_000,
+    (loaded, total) => {
+      const info = formatDownloadStatus('Se descarcă motorul ONNX', loaded, total);
+      onProgress?.(info.label, info.pct !== undefined ? Math.round(info.pct * 0.15) : undefined);
+    },
+    signal
+  );
+
+  onProgress?.('Se pregătește dicționarul fonetic...', 18);
+  await ensureCachedBuffer(
+    'piper_phonemize.wasm',
+    PIPER_WASM_URLS,
+    100_000,
+    false,
+    (loaded, total) => {
+      const info = formatDownloadStatus('Se descarcă fonemizatorul', loaded, total);
+      onProgress?.(info.label, info.pct !== undefined ? 15 + Math.round(info.pct * 0.1) : undefined);
+    },
+    signal,
+    false
+  );
+
+  await ensureCachedBuffer(
+    'piper_phonemize.data',
+    PIPER_DATA_URLS,
+    5_000_000,
+    false,
+    (loaded, total) => {
+      const info = formatDownloadStatus('Se descarcă dicționarul fonetic', loaded, total);
+      onProgress?.(info.label, info.pct !== undefined ? 25 + Math.round(info.pct * 0.2) : undefined);
+    },
+    signal,
+    false
+  );
+
+  const onnxFilename = `${voiceSpec.id}.onnx`;
+  const jsonFilename = `${onnxFilename}.json`;
+
+  onProgress?.(`Se descarcă configurația ${shortVoiceName}...`, 48);
+  await ensureCachedBuffer(
+    jsonFilename,
+    voiceSpec.urls.map((u) => `${u}.json`),
+    100,
+    true,
+    undefined,
+    signal,
+    false
+  );
+
+  const modelRes = await ensureModelInOpfsOrReturnBuffer(
+    onnxFilename,
+    voiceSpec.urls,
+    1_000_000,
+    (loaded, total) => {
+      const info = formatDownloadStatus(`Se descarcă vocea ${shortVoiceName}`, loaded, total);
+      onProgress?.(info.label, info.pct !== undefined ? 50 + Math.round(info.pct * 0.48) : undefined);
+    },
+    signal
+  );
+
+  onProgress?.(`Vocea ${shortVoiceName} a fost salvată.`, 100);
+  return modelRes.savedInOpfs;
 }
 
 export async function synthesizeWithBrowserPiper(

@@ -31,6 +31,7 @@ import {
   BROWSER_PIPER_VOICES,
   BrowserTtsCacheStats,
   clearBrowserTtsCache,
+  downloadBrowserPiperVoice,
   getBrowserTtsCacheStats,
   getCachedBrowserVoiceIds,
   synthesizeWithBrowserPiper
@@ -90,6 +91,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
   const [serverVoices, setServerVoices] = useState<ServerVoiceMeta[]>([]);
   const [selectedServerVoice, setSelectedServerVoice] = useState<string>('alina');
   const [hasServerTTS, setHasServerTTS] = useState<boolean>(false);
+  const [connectedServerBase, setConnectedServerBase] = useState<string | null>(null);
   const [serverBaseUrl, setServerBaseUrl] = useState<string>(() => {
     try {
       return localStorage.getItem('scriptorium_server_url') || 'http://127.0.0.1:8000';
@@ -98,6 +100,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     }
   });
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
+  const [isDownloadingVoice, setIsDownloadingVoice] = useState<boolean>(false);
   const [hasPendingAudio, setHasPendingAudio] = useState<boolean>(false);
   const [mobileAudioOpen, setMobileAudioOpen] = useState<boolean>(false);
   const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState<boolean>(false);
@@ -189,6 +192,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
               engine: 'server'
             }));
         setServerVoices(detailed);
+        setConnectedServerBase(base);
         if (base) {
           setServerBaseUrl(base);
           try {
@@ -205,9 +209,11 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
         return true;
       }
       setHasServerTTS(false);
+      setConnectedServerBase(null);
       return false;
     } catch {
       setHasServerTTS(false);
+      setConnectedServerBase(null);
       return false;
     }
   };
@@ -276,6 +282,8 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     isPlayingChunkRef.current = true;
     const audio = currentAudioRef.current ?? new Audio();
     currentAudioRef.current = audio;
+    audio.muted = false;
+    audio.volume = 1;
     audio.src = nextUrl;
     audio.playbackRate = rate;
     audio.preservesPitch = true;
@@ -373,22 +381,27 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     const textToRead = preparePhoneticForSpeech(rawText, langMode, decodeMode);
     activeSpeechRequestRef.current = { text: textToRead, lang: langMode };
 
-    // 1. Local Python server (Edge-TTS + local Piper) if connected
+    // 1. Built-in neural server TTS (Edge-TTS: Alina, Emil, Dmitry) or connected PC server
     if (ttsEngine === 'server' && hasServerTTS) {
       const voiceToUse = langMode === 'slav' ? 'slav' : selectedServerVoice;
-      const base = serverBaseUrl.replace(/\/+$/, '');
+      const base = (connectedServerBase ?? '').replace(/\/+$/, '');
+      const activeVoiceLabel =
+        serverVoices.find((v) => v.id === voiceToUse)?.label.split('(')[0].trim() || voiceToUse;
       try {
         setIsSpeaking(true);
         synthesisFinishedRef.current = false;
-        setTtsProgressMsg(`Se generează audio pe server (${voiceToUse})...`);
-        setTtsProgressPct(35);
+        setTtsProgressMsg(`Se generează audio pe server (${activeVoiceLabel})...`);
+        setTtsProgressPct(45);
         const resp = await fetch(`${base}/api/tts`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text: textToRead, voice: voiceToUse, rate: speechRate }),
           signal: controller.signal
         });
-        if (!resp.ok) throw new Error('Eroare server TTS');
+        if (!resp.ok) {
+          const errPayload = (await resp.json().catch(() => null)) as { error?: string } | null;
+          throw new Error(errPayload?.error || 'Eroare server TTS');
+        }
         const blob = await resp.blob();
         if (controller.signal.aborted) return;
         synthesisFinishedRef.current = true;
@@ -409,7 +422,11 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
         setIsSpeaking(false);
         setTtsProgressMsg(null);
         setTtsProgressPct(null);
-        onNotify('Serverul PC nu a răspuns; trec pe vocea românească din browser.');
+        const fallbackLabel =
+          connectedServerBase === ''
+            ? 'Serverul vocal nu a răspuns; trec pe vocea românească Piper din browser.'
+            : 'Serverul PC nu a răspuns; trec pe vocea românească din browser.';
+        onNotify(fallbackLabel);
       }
     }
 
@@ -475,6 +492,51 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
 
     // 3. Explicit System Web Speech API mode
     speakWithSystemVoice(textToRead, langMode);
+  };
+
+  const handleDownloadSelectedPiperVoice = async () => {
+    if (isDownloadingVoice) {
+      ttsAbortRef.current?.abort();
+      return;
+    }
+    stopAudio();
+    setTtsErrorMsg(null);
+    const controller = new AbortController();
+    ttsAbortRef.current = controller;
+    setIsDownloadingVoice(true);
+    const voiceSpec = BROWSER_PIPER_VOICES.find((v) => v.id === selectedPiperBrowserVoice);
+    const shortName = voiceSpec ? voiceSpec.label.split('(')[0].trim() : 'vocea';
+    try {
+      const saved = await downloadBrowserPiperVoice(
+        selectedPiperBrowserVoice,
+        (status, pct) => {
+          if (!controller.signal.aborted) {
+            setTtsProgressMsg(status);
+            if (pct !== undefined) setTtsProgressPct(pct);
+          }
+        },
+        controller.signal
+      );
+      await refreshCacheInfo();
+      if (!controller.signal.aborted) {
+        setTtsProgressMsg(null);
+        setTtsProgressPct(null);
+        onNotify(
+          saved
+            ? `Vocea ${shortName} a fost descărcată și salvată în browser.`
+            : `Vocea ${shortName} a fost descărcată (browserul nu permite stocare persistentă OPFS).`
+        );
+      }
+    } catch (err) {
+      if (!(err instanceof Error && err.name === 'AbortError')) {
+        const msg = err instanceof Error ? err.message : 'Eroare la descărcarea vocii.';
+        onNotify(`Descărcarea vocii ${shortName} a eșuat: ${msg}`);
+      }
+      setTtsProgressMsg(null);
+      setTtsProgressPct(null);
+    } finally {
+      setIsDownloadingVoice(false);
+    }
   };
 
   const handleCopy = async (text: string, label: string) => {
@@ -702,34 +764,50 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                     }
                     className="w-full sm:w-auto min-w-0 max-w-full px-2.5 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm bg-[#fcfbf7] dark:bg-[#141210] text-[#1c1917] dark:text-[#f2ede4] border border-[#ddd6c8] dark:border-[#38322d] rounded-lg font-medium"
                   >
-                    <option value="piper_browser">Piper Neural (în browser)</option>
                     <option value="server" disabled={!hasServerTTS}>
                       {hasServerTTS
-                        ? `Server Python PC (${serverVoices.length} voci)`
-                        : 'Server Python PC (neconectat)'}
+                        ? connectedServerBase === ''
+                          ? `Server Neural (${serverVoices.length} voci)`
+                          : `Server Python PC (${serverVoices.length} voci)`
+                        : 'Server vocal (neconectat)'}
                     </option>
-                    <option value="system">Voce sistem / telefon</option>
+                    <option value="piper_browser">Piper Neural (în browser)</option>
+                    <option value="system">Voce sistem / browser (rezervă)</option>
                   </select>
                 </label>
 
                 {ttsEngine === 'piper_browser' && (
-                  <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 w-full sm:w-auto min-w-0">
-                    <span className="whitespace-nowrap text-xs sm:text-sm">Voce română:</span>
-                    <select
-                      value={selectedPiperBrowserVoice}
-                      onChange={(e) => setSelectedPiperBrowserVoice(e.target.value)}
-                      className="w-full sm:w-auto min-w-0 max-w-full px-2.5 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm bg-[#fcfbf7] dark:bg-[#141210] text-[#1c1917] dark:text-[#f2ede4] border border-[#ddd6c8] dark:border-[#38322d] rounded-lg"
-                    >
-                      {BROWSER_PIPER_VOICES.filter((v) => v.lang === 'ro').map((v) => {
-                        const isCached = cachedPiperVoices.includes(v.id);
-                        return (
-                          <option key={v.id} value={v.id}>
-                            {v.label} · {isCached ? 'În cache' : v.sizeHint}
-                          </option>
-                        );
-                      })}
-                    </select>
-                  </label>
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto min-w-0">
+                    <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 w-full sm:w-auto min-w-0">
+                      <span className="whitespace-nowrap text-xs sm:text-sm">Voce română:</span>
+                      <select
+                        value={selectedPiperBrowserVoice}
+                        onChange={(e) => setSelectedPiperBrowserVoice(e.target.value)}
+                        disabled={isDownloadingVoice}
+                        className="w-full sm:w-auto min-w-0 max-w-full px-2.5 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm bg-[#fcfbf7] dark:bg-[#141210] text-[#1c1917] dark:text-[#f2ede4] border border-[#ddd6c8] dark:border-[#38322d] rounded-lg disabled:opacity-60"
+                      >
+                        {BROWSER_PIPER_VOICES.filter((v) => v.lang === 'ro').map((v) => {
+                          const isCached = cachedPiperVoices.includes(v.id);
+                          return (
+                            <option key={v.id} value={v.id}>
+                              {v.label} · {isCached ? 'Descărcată' : v.sizeHint}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </label>
+                    {(!cachedPiperVoices.includes(selectedPiperBrowserVoice) || isDownloadingVoice) && (
+                      <button
+                        type="button"
+                        onClick={handleDownloadSelectedPiperVoice}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[42px] sm:min-h-0 text-xs font-medium border border-[#8b231a] dark:border-[#c94a38] rounded-lg bg-[#f9f6ef] dark:bg-[#221f1c] text-[#8b231a] dark:text-[#e26d5c] hover:bg-[#f3e8e5] dark:hover:bg-[#2f1d1b] cursor-pointer whitespace-nowrap shrink-0"
+                        title="Descarcă și salvează modelul vocal în browser"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>{isDownloadingVoice ? 'Anulează' : 'Descarcă voce'}</span>
+                      </button>
+                    )}
+                  </div>
                 )}
 
                 {ttsEngine === 'server' && hasServerTTS && (
@@ -804,10 +882,13 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => {
-                      checkServerTTS(serverBaseUrl || undefined);
+                    onClick={async () => {
+                      const okLocal = await checkServerTTS();
+                      if (!okLocal && connectedServerBase) {
+                        await checkServerTTS(connectedServerBase);
+                      }
                       loadBrowserVoices();
-                      refreshCacheInfo();
+                      await refreshCacheInfo();
                       onNotify('Lista vocilor a fost reîmprospătată.');
                     }}
                     className="p-2.5 sm:p-2 min-w-[42px] min-h-[42px] sm:min-w-0 sm:min-h-0 grid place-items-center border border-[#ddd6c8] dark:border-[#38322d] rounded-lg hover:border-[#8b231a] dark:hover:border-[#c94a38] bg-[#fcfbf7] dark:bg-[#221f1c] cursor-pointer shrink-0"
@@ -920,7 +1001,9 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
             <div className="p-3 rounded-lg border border-[#d6a9a2] dark:border-[#632f28] bg-[#faf0ee] dark:bg-[#261816] text-xs text-[#6d1912] dark:text-[#f2b5ac] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <span>{ttsErrorMsg.detail}</span>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {ttsEngine === 'piper_browser' && selectedPiperBrowserVoice === 'ro_RO-raluca-high' && (
+                {ttsEngine === 'piper_browser' &&
+                  (selectedPiperBrowserVoice === 'ro_RO-raluca-high' ||
+                    selectedPiperBrowserVoice === 'ro_RO-liana-high') && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1345,9 +1428,10 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
             3. Voci Românești &amp; Cache Rapid
           </h4>
           <p className="text-sm text-[#3d3128] dark:text-[#c2b9ac] m-0 leading-relaxed">
-            Vocile neurale românești (<strong>Mihai, Liana, Sanda, Lili, Raluca</strong>) se salvează
-            local în browser cu redare în streaming pe propoziții și cache audio instant, sau se pot
-            conecta la serverul Python de pe PC (<code>http://127.0.0.1:8000</code>).
+            Serverul integrat oferă instant vocile neurale românești{' '}
+            <strong>Alina și Emil</strong> (plus <strong>Dmitry</strong> pentru slavonă), iar în
+            browser poți descărca și salva local vocile Piper (
+            <strong>Mihai, Liana, Sanda, Lili, Raluca</strong>) cu redare în streaming pe propoziții.
           </p>
         </article>
       </section>

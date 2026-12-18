@@ -1,0 +1,428 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import type { NextFunction, Request, Response } from 'express';
+import { Constants, EdgeTTS } from '@andresaya/edge-tts';
+
+interface ServerVoiceDef {
+  id: string;
+  name: string;
+  label: string;
+  engine: 'edge';
+  lang: 'ro' | 'slav';
+}
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = '0.0.0.0';
+const MAX_TEXT_LENGTH = 3500;
+const MAX_CHUNK_LENGTH = 1200;
+const CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const CACHE_MAX_FILES = 200;
+const RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const RATE_LIMIT_MAX_REQUESTS = 60;
+const TTS_TIMEOUT_MS = 25_000;
+
+const CACHE_DIR = path.resolve(os.tmpdir(), 'scriptorium-tts-cache');
+const VOCI_DIR = path.resolve(__dirname, 'voci');
+const DIST_DIR = path.resolve(__dirname, 'dist');
+
+const EDGE_VOICES: Record<string, ServerVoiceDef> = {
+  alina: {
+    id: 'alina',
+    name: 'ro-RO-AlinaNeural',
+    label: 'Alina (Neural — Feminin, ro-RO)',
+    engine: 'edge',
+    lang: 'ro',
+  },
+  emil: {
+    id: 'emil',
+    name: 'ro-RO-EmilNeural',
+    label: 'Emil (Neural — Masculin, ro-RO)',
+    engine: 'edge',
+    lang: 'ro',
+  },
+  slav: {
+    id: 'slav',
+    name: 'ru-RU-DmitryNeural',
+    label: 'Dmitry (Neural — Slavă / Rusă)',
+    engine: 'edge',
+    lang: 'slav',
+  },
+};
+
+const ALLOWED_VOCI_FILES = new Set<string>([
+  'ro_RO-mihai-medium.onnx',
+  'ro_RO-mihai-medium.onnx.json',
+  'ro_RO-liana-medium.onnx',
+  'ro_RO-liana-medium.onnx.json',
+  'ro_RO-liana-high.onnx',
+  'ro_RO-liana-high.onnx.json',
+  'ro_RO-sanda-medium.onnx',
+  'ro_RO-sanda-medium.onnx.json',
+  'ro_RO-lili-medium.onnx',
+  'ro_RO-lili-medium.onnx.json',
+  'ro_RO-raluca-high.onnx',
+  'ro_RO-raluca-high.onnx.json',
+  'ru_RU-dmitri-medium.onnx',
+  'ru_RU-dmitri-medium.onnx.json',
+]);
+
+const edgeTts = new EdgeTTS({ timeout: TTS_TIMEOUT_MS });
+const inFlightSyntheses = new Map<string, Promise<Buffer>>();
+const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function ensureCacheDir(): void {
+  fs.mkdirSync(CACHE_DIR, { recursive: true });
+}
+
+async function pruneCache(): Promise<void> {
+  try {
+    ensureCacheDir();
+    const entries = await fs.promises.readdir(CACHE_DIR, { withFileTypes: true });
+    const now = Date.now();
+    const files: Array<{ filePath: string; mtimeMs: number }> = [];
+
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+      const fullPath = path.resolve(CACHE_DIR, entry.name);
+      if (!fullPath.startsWith(CACHE_DIR + path.sep)) continue;
+      try {
+        const stat = await fs.promises.stat(fullPath);
+        if (entry.name.endsWith('.tmp') && now - stat.mtimeMs > 5 * 60 * 1000) {
+          await fs.promises.unlink(fullPath).catch(() => {});
+          continue;
+        }
+        if (now - stat.mtimeMs > CACHE_MAX_AGE_MS) {
+          await fs.promises.unlink(fullPath).catch(() => {});
+          continue;
+        }
+        files.push({ filePath: fullPath, mtimeMs: stat.mtimeMs });
+      } catch {
+        // Ignore transient entry errors
+      }
+    }
+
+    if (files.length > CACHE_MAX_FILES) {
+      files.sort((a, b) => a.mtimeMs - b.mtimeMs);
+      const excess = files.slice(0, files.length - CACHE_MAX_FILES);
+      await Promise.all(excess.map((f) => fs.promises.unlink(f.filePath).catch(() => {})));
+    }
+  } catch {
+    // Non-fatal cache maintenance error
+  }
+}
+
+function checkRateLimit(clientKey: string): boolean {
+  const now = Date.now();
+  if (rateLimitBuckets.size > 2000) {
+    for (const [key, bucket] of rateLimitBuckets.entries()) {
+      if (bucket.resetAt <= now) {
+        rateLimitBuckets.delete(key);
+      }
+    }
+  }
+  const existing = rateLimitBuckets.get(clientKey);
+  if (!existing || existing.resetAt <= now) {
+    rateLimitBuckets.set(clientKey, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return true;
+  }
+  if (existing.count >= RATE_LIMIT_MAX_REQUESTS) {
+    return false;
+  }
+  existing.count += 1;
+  return true;
+}
+
+function clampRate(rawRate: unknown): number {
+  if (typeof rawRate !== 'number' && typeof rawRate !== 'string') return 0.95;
+  const parsed = Number(rawRate);
+  if (!Number.isFinite(parsed)) return 0.95;
+  return Math.max(0.65, Math.min(1.4, parsed));
+}
+
+function normalizeSpeechText(raw: string): string {
+  return raw
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
+    .replace(/ş/g, 'ș')
+    .replace(/ţ/g, 'ț')
+    .replace(/Ş/g, 'Ș')
+    .replace(/Ţ/g, 'Ț')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_TEXT_LENGTH);
+}
+
+function splitSpeechChunks(text: string, maxLen: number): string[] {
+  if (text.length <= maxLen) return [text];
+  const sentences = text.match(/[^.!?…\n]+[.!?…]*\s*/g) ?? [text];
+  const chunks: string[] = [];
+  let current = '';
+
+  const flush = () => {
+    const trimmed = current.trim();
+    if (trimmed) chunks.push(trimmed);
+    current = '';
+  };
+
+  for (const sentence of sentences) {
+    if (current && (current + sentence).length > maxLen) {
+      flush();
+    }
+    if (sentence.length > maxLen) {
+      flush();
+      for (const word of sentence.split(/\s+/)) {
+        if (!word) continue;
+        if (current && `${current} ${word}`.length > maxLen) {
+          flush();
+          current = word.slice(0, maxLen);
+        } else {
+          current = current ? `${current} ${word}` : word.slice(0, maxLen);
+        }
+      }
+    } else {
+      current += sentence;
+    }
+  }
+  flush();
+  return chunks.length > 0 ? chunks : [text.slice(0, maxLen)];
+}
+
+async function synthesizeEdgeMp3(text: string, voice: ServerVoiceDef, rate: number): Promise<Buffer> {
+  const pct = Math.round((rate - 1) * 100);
+  const rateStr = `${pct >= 0 ? '+' : ''}${pct}%`;
+  const chunks = splitSpeechChunks(text, MAX_CHUNK_LENGTH);
+  const buffers: Buffer[] = [];
+
+  for (const chunk of chunks) {
+    const result = await edgeTts.generate(chunk, voice.name, {
+      rate: rateStr,
+      outputFormat: Constants.OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3,
+      timeout: TTS_TIMEOUT_MS,
+    });
+    if (result.audio && result.audio.length > 0) {
+      buffers.push(result.audio);
+    }
+  }
+
+  if (buffers.length === 0) {
+    throw new Error('Empty audio payload from TTS service');
+  }
+  return buffers.length === 1 ? buffers[0] : Buffer.concat(buffers);
+}
+
+async function getOrSynthesizeMp3(text: string, voice: ServerVoiceDef, rate: number): Promise<Buffer> {
+  const roundedRate = rate.toFixed(2);
+  const cacheKey = crypto
+    .createHash('sha256')
+    .update(`${voice.id}:${roundedRate}:96k:${text}`)
+    .digest('hex')
+    .slice(0, 32);
+
+  const cachePath = path.resolve(CACHE_DIR, `${cacheKey}.mp3`);
+  if (!cachePath.startsWith(CACHE_DIR + path.sep)) {
+    throw new Error('Invalid cache path');
+  }
+
+  try {
+    const cached = await fs.promises.readFile(cachePath);
+    if (cached.length > 0) {
+      const now = new Date();
+      void fs.promises.utimes(cachePath, now, now).catch(() => {});
+      return cached;
+    }
+  } catch {
+    // Cache miss
+  }
+
+  const existingJob = inFlightSyntheses.get(cacheKey);
+  if (existingJob) {
+    return existingJob;
+  }
+
+  const job = (async () => {
+    const audioBuffer = await synthesizeEdgeMp3(text, voice, rate);
+    try {
+      ensureCacheDir();
+      const tmpName = `${cacheKey}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+      const tmpPath = path.resolve(CACHE_DIR, tmpName);
+      if (tmpPath.startsWith(CACHE_DIR + path.sep)) {
+        await fs.promises.writeFile(tmpPath, audioBuffer);
+        await fs.promises.rename(tmpPath, cachePath).catch(async () => {
+          await fs.promises.unlink(tmpPath).catch(() => {});
+        });
+      }
+      void pruneCache();
+    } catch {
+      // Serving synthesized audio does not depend on disk cache write succeeding
+    }
+    return audioBuffer;
+  })();
+
+  inFlightSyntheses.set(cacheKey, job);
+  try {
+    return await job;
+  } finally {
+    inFlightSyntheses.delete(cacheKey);
+  }
+}
+
+async function startServer(): Promise<void> {
+  ensureCacheDir();
+  void pruneCache();
+
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  const voicesDetail = Object.values(EDGE_VOICES).map(({ id, label, engine }) => ({
+    id,
+    label,
+    engine,
+  }));
+  const voiceIds = voicesDetail.map((v) => v.id);
+
+  app.get('/api/tts-status', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      server_tts: true,
+      engine: 'node-edge-tts',
+      voices: voiceIds,
+      voices_detail: voicesDetail,
+      max_chars: MAX_TEXT_LENGTH,
+      message: `Server Neural TTS activ (${voiceIds.join(', ')})`,
+    });
+  });
+
+  app.post('/api/tts', express.json({ limit: '32kb' }), async (req: Request, res: Response) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!checkRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Prea multe cereri audio. Încearcă din nou peste un minut.' });
+      return;
+    }
+
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      res.status(400).json({ error: 'Format de cerere invalid.' });
+      return;
+    }
+
+    const rawText = (body as Record<string, unknown>).text;
+    const rawVoice = (body as Record<string, unknown>).voice;
+    const rawRate = (body as Record<string, unknown>).rate;
+
+    if (typeof rawText !== 'string') {
+      res.status(400).json({ error: 'Textul trebuie să fie un șir de caractere.' });
+      return;
+    }
+
+    const text = normalizeSpeechText(rawText);
+    if (!text) {
+      res.status(400).json({ error: 'Textul este gol.' });
+      return;
+    }
+
+    const voiceKey = typeof rawVoice === 'string' && rawVoice.trim() ? rawVoice.trim().toLowerCase() : 'alina';
+    if (!Object.prototype.hasOwnProperty.call(EDGE_VOICES, voiceKey)) {
+      res.status(400).json({ error: 'Vocea solicitată nu este disponibilă pe server.' });
+      return;
+    }
+
+    const voice = EDGE_VOICES[voiceKey];
+    const rate = clampRate(rawRate);
+
+    try {
+      const audio = await getOrSynthesizeMp3(text, voice, rate);
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Content-Length', String(audio.length));
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.status(200).send(audio);
+    } catch (err) {
+      console.error('[TTS] Synthesis failed:', err instanceof Error ? err.message : 'Unknown error');
+      res.status(502).json({
+        error: 'Serviciul vocal nu a răspuns momentan. Încearcă din nou sau folosește o voce Piper descărcată în browser.',
+      });
+    }
+  });
+
+  app.get('/voci/:filename', (req: Request, res: Response) => {
+    const filename = req.params.filename;
+    if (typeof filename !== 'string' || !ALLOWED_VOCI_FILES.has(filename)) {
+      res.status(404).json({ error: 'Fișier vocal inexistent.' });
+      return;
+    }
+    const resolved = path.resolve(VOCI_DIR, filename);
+    if (!resolved.startsWith(VOCI_DIR + path.sep) || !fs.existsSync(resolved)) {
+      res.status(404).json({ error: 'Modelul vocal nu este stocat local pe server.' });
+      return;
+    }
+    res.setHeader(
+      'Content-Type',
+      filename.endsWith('.json') ? 'application/json; charset=utf-8' : 'application/octet-stream'
+    );
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.sendFile(resolved);
+  });
+
+  app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err && typeof err === 'object' && 'type' in err) {
+      const errType = (err as { type?: unknown }).type;
+      if (errType === 'entity.too.large') {
+        res.status(413).json({ error: 'Textul trimis este prea mare.' });
+        return;
+      }
+      if (errType === 'entity.parse.failed') {
+        res.status(400).json({ error: 'Format JSON invalid.' });
+        return;
+      }
+    }
+    console.error('[API] Unexpected error:', err instanceof Error ? err.message : 'Unknown error');
+    res.status(500).json({ error: 'Eroare internă de server.' });
+  });
+
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'Endpoint inexistent.' });
+  });
+
+  const isProduction = process.env.NODE_ENV === 'production';
+  if (!isProduction) {
+    try {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: {
+          middlewareMode: true,
+          hmr: process.env.DISABLE_HMR !== 'true',
+          watch: process.env.DISABLE_HMR === 'true' ? null : {},
+        },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } catch (err) {
+      if (fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
+        app.use(express.static(DIST_DIR));
+        app.get('*', (_req: Request, res: Response) => {
+          res.sendFile(path.join(DIST_DIR, 'index.html'));
+        });
+      } else {
+        throw err;
+      }
+    }
+  } else {
+    app.use(express.static(DIST_DIR));
+    app.get('*', (_req: Request, res: Response) => {
+      res.sendFile(path.join(DIST_DIR, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, HOST, () => {
+    console.log(`[Scriptorium] Server activ pe http://${HOST}:${PORT} (voci: ${voiceIds.join(', ')})`);
+  });
+}
+
+void startServer();
