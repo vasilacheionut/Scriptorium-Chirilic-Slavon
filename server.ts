@@ -6,14 +6,29 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { Constants, EdgeTTS } from '@andresaya/edge-tts';
+import { GoogleGenAI } from '@google/genai';
 
 interface ServerVoiceDef {
   id: string;
   name: string;
   label: string;
-  engine: 'edge';
+  engine: 'edge' | 'gemini';
   lang: 'ro' | 'slav';
 }
+
+const GEMINI_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY?.trim() || '';
+const audioAi = GEMINI_API_KEY
+  ? new GoogleGenAI({
+      apiKey: GEMINI_API_KEY,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    })
+  : null;
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -55,6 +70,41 @@ const EDGE_VOICES: Record<string, ServerVoiceDef> = {
     lang: 'slav',
   },
 };
+
+const GEMINI_VOICES: Record<string, ServerVoiceDef> = {
+  gemini_kore: {
+    id: 'gemini_kore',
+    name: 'Kore',
+    label: 'Kore (Gemini 2.5 TTS — Feminin, clar)',
+    engine: 'gemini',
+    lang: 'ro',
+  },
+  gemini_zephyr: {
+    id: 'gemini_zephyr',
+    name: 'Zephyr',
+    label: 'Zephyr (Gemini 2.5 TTS — Feminin, cald)',
+    engine: 'gemini',
+    lang: 'ro',
+  },
+  gemini_charon: {
+    id: 'gemini_charon',
+    name: 'Charon',
+    label: 'Charon (Gemini 2.5 TTS — Masculin, narativ)',
+    engine: 'gemini',
+    lang: 'ro',
+  },
+  gemini_fenrir: {
+    id: 'gemini_fenrir',
+    name: 'Fenrir',
+    label: 'Fenrir (Gemini 2.5 TTS — Masculin, profund)',
+    engine: 'gemini',
+    lang: 'ro',
+  },
+};
+
+const ALL_SERVER_VOICES: Record<string, ServerVoiceDef> = audioAi
+  ? { ...EDGE_VOICES, ...GEMINI_VOICES }
+  : { ...EDGE_VOICES };
 
 const ALLOWED_VOCI_FILES = new Set<string>([
   'ro_RO-mihai-medium.onnx',
@@ -216,15 +266,113 @@ async function synthesizeEdgeMp3(text: string, voice: ServerVoiceDef, rate: numb
   return buffers.length === 1 ? buffers[0] : Buffer.concat(buffers);
 }
 
-async function getOrSynthesizeMp3(text: string, voice: ServerVoiceDef, rate: number): Promise<Buffer> {
-  const roundedRate = rate.toFixed(2);
+function parseSampleRate(mimeType?: string): number {
+  const match = mimeType?.match(/rate=(\d{4,6})/i);
+  const parsed = match ? Number(match[1]) : 24000;
+  return Number.isFinite(parsed) && parsed >= 8000 && parsed <= 48000 ? parsed : 24000;
+}
+
+function isRiffWav(buf: Buffer): boolean {
+  return buf.length >= 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WAVE';
+}
+
+function wrapPcmAsWav(pcm: Buffer, sampleRate = 24000, channels = 1, bitsPerSample = 16): Buffer {
+  const byteRate = (sampleRate * channels * bitsPerSample) / 8;
+  const blockAlign = (channels * bitsPerSample) / 8;
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
+}
+
+async function synthesizeGeminiWav(text: string, voice: ServerVoiceDef): Promise<Buffer> {
+  if (!audioAi) {
+    throw new Error('Gemini API key not configured');
+  }
+  const chunks = splitSpeechChunks(text, MAX_CHUNK_LENGTH);
+  const pcmParts: Buffer[] = [];
+  let sampleRate = 24000;
+
+  for (const chunk of chunks) {
+    const interaction = await audioAi.interactions.create({
+      model: GEMINI_TTS_MODEL,
+      input: [
+        {
+          type: 'text',
+          text: chunk,
+        },
+      ],
+      response_format: { type: 'audio' },
+      generation_config: {
+        speech_config: [
+          {
+            voice: voice.name,
+          },
+        ],
+      },
+      store: false,
+    });
+
+    const audio = interaction.output_audio;
+    if (!audio?.data) {
+      throw new Error('Empty audio payload from Gemini TTS');
+    }
+    const rawBuf = Buffer.from(audio.data, 'base64');
+    if (rawBuf.length === 0) {
+      throw new Error('Empty audio buffer from Gemini TTS');
+    }
+
+    if (isRiffWav(rawBuf)) {
+      if (chunks.length === 1) return rawBuf;
+      pcmParts.push(rawBuf.subarray(44));
+    } else {
+      sampleRate = parseSampleRate(audio.mime_type);
+      pcmParts.push(rawBuf);
+    }
+  }
+
+  if (pcmParts.length === 0) {
+    throw new Error('Empty audio payload from Gemini TTS');
+  }
+  const pcm = pcmParts.length === 1 ? pcmParts[0] : Buffer.concat(pcmParts);
+  return wrapPcmAsWav(pcm, sampleRate, 1, 16);
+}
+
+interface SynthesizedAudio {
+  buffer: Buffer;
+  contentType: string;
+}
+
+async function getOrSynthesizeAudio(
+  text: string,
+  voice: ServerVoiceDef,
+  rate: number
+): Promise<SynthesizedAudio> {
+  const isGemini = voice.engine === 'gemini';
+  const ext = isGemini ? 'wav' : 'mp3';
+  const contentType = isGemini ? 'audio/wav' : 'audio/mpeg';
+  const cacheIdentity = isGemini
+    ? `${GEMINI_TTS_MODEL}:${voice.id}:24k:${text}`
+    : `${voice.id}:${rate.toFixed(2)}:96k:${text}`;
+
   const cacheKey = crypto
     .createHash('sha256')
-    .update(`${voice.id}:${roundedRate}:96k:${text}`)
+    .update(cacheIdentity)
     .digest('hex')
     .slice(0, 32);
 
-  const cachePath = path.resolve(CACHE_DIR, `${cacheKey}.mp3`);
+  const cachePath = path.resolve(CACHE_DIR, `${cacheKey}.${ext}`);
   if (!cachePath.startsWith(CACHE_DIR + path.sep)) {
     throw new Error('Invalid cache path');
   }
@@ -234,7 +382,7 @@ async function getOrSynthesizeMp3(text: string, voice: ServerVoiceDef, rate: num
     if (cached.length > 0) {
       const now = new Date();
       void fs.promises.utimes(cachePath, now, now).catch(() => {});
-      return cached;
+      return { buffer: cached, contentType };
     }
   } catch {
     // Cache miss
@@ -242,11 +390,14 @@ async function getOrSynthesizeMp3(text: string, voice: ServerVoiceDef, rate: num
 
   const existingJob = inFlightSyntheses.get(cacheKey);
   if (existingJob) {
-    return existingJob;
+    const buffer = await existingJob;
+    return { buffer, contentType };
   }
 
   const job = (async () => {
-    const audioBuffer = await synthesizeEdgeMp3(text, voice, rate);
+    const audioBuffer = isGemini
+      ? await synthesizeGeminiWav(text, voice)
+      : await synthesizeEdgeMp3(text, voice, rate);
     try {
       ensureCacheDir();
       const tmpName = `${cacheKey}.${crypto.randomBytes(6).toString('hex')}.tmp`;
@@ -266,7 +417,8 @@ async function getOrSynthesizeMp3(text: string, voice: ServerVoiceDef, rate: num
 
   inFlightSyntheses.set(cacheKey, job);
   try {
-    return await job;
+    const buffer = await job;
+    return { buffer, contentType };
   } finally {
     inFlightSyntheses.delete(cacheKey);
   }
@@ -280,7 +432,7 @@ async function startServer(): Promise<void> {
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
-  const voicesDetail = Object.values(EDGE_VOICES).map(({ id, label, engine }) => ({
+  const voicesDetail = Object.values(ALL_SERVER_VOICES).map(({ id, label, engine }) => ({
     id,
     label,
     engine,
@@ -291,7 +443,9 @@ async function startServer(): Promise<void> {
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       server_tts: true,
-      engine: 'node-edge-tts',
+      gemini_tts: Boolean(audioAi),
+      gemini_model: audioAi ? GEMINI_TTS_MODEL : null,
+      engine: audioAi ? 'node-edge-tts+gemini-tts' : 'node-edge-tts',
       voices: voiceIds,
       voices_detail: voicesDetail,
       max_chars: MAX_TEXT_LENGTH,
@@ -328,25 +482,46 @@ async function startServer(): Promise<void> {
     }
 
     const voiceKey = typeof rawVoice === 'string' && rawVoice.trim() ? rawVoice.trim().toLowerCase() : 'alina';
-    if (!Object.prototype.hasOwnProperty.call(EDGE_VOICES, voiceKey)) {
+    if (!Object.prototype.hasOwnProperty.call(ALL_SERVER_VOICES, voiceKey)) {
       res.status(400).json({ error: 'Vocea solicitată nu este disponibilă pe server.' });
       return;
     }
 
-    const voice = EDGE_VOICES[voiceKey];
+    const voice = ALL_SERVER_VOICES[voiceKey];
     const rate = clampRate(rawRate);
 
     try {
-      const audio = await getOrSynthesizeMp3(text, voice, rate);
-      res.setHeader('Content-Type', 'audio/mpeg');
-      res.setHeader('Content-Length', String(audio.length));
+      const { buffer, contentType } = await getOrSynthesizeAudio(text, voice, rate);
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Length', String(buffer.length));
       res.setHeader('Cache-Control', 'public, max-age=86400');
       res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.status(200).send(audio);
+      res.status(200).send(buffer);
     } catch (err) {
-      console.error('[TTS] Synthesis failed:', err instanceof Error ? err.message : 'Unknown error');
+      const msg = err instanceof Error ? err.message : 'Unknown error';
+      const status =
+        err && typeof err === 'object' && 'status' in err
+          ? Number((err as { status?: unknown }).status)
+          : 0;
+      console.error(`[TTS:${voice.engine}] Synthesis failed:`, status || '', msg);
+
+      if (voice.engine === 'gemini') {
+        if (status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(msg)) {
+          res.status(429).json({
+            error: 'Limita Gemini TTS a fost atinsă momentan. Alege o voce Alina/Emil sau încearcă din nou mai târziu.',
+          });
+          return;
+        }
+        if (status === 403 || status === 401 || /API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) {
+          res.status(502).json({
+            error: 'Cheia Gemini API din setările serverului nu este validă pentru TTS. Verifică Settings > Secrets.',
+          });
+          return;
+        }
+      }
+
       res.status(502).json({
-        error: 'Serviciul vocal nu a răspuns momentan. Încearcă din nou sau folosește o voce Piper descărcată în browser.',
+        error: 'Serviciul vocal nu a răspuns momentan. Încearcă din nou sau folosește altă voce.',
       });
     }
   });

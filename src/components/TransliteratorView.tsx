@@ -385,16 +385,23 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     const textToRead = preparePhoneticForSpeech(rawText, langMode, decodeMode);
     activeSpeechRequestRef.current = { text: textToRead, lang: langMode };
 
-    // 1. Built-in neural server TTS (Edge-TTS: Alina, Emil, Dmitry) or connected PC server
+    // 1. Built-in neural server TTS (Edge-TTS + Gemini 2.5 Flash Preview TTS) or connected PC server
     if (ttsEngine === 'server' && hasServerTTS) {
-      const voiceToUse = langMode === 'slav' ? 'slav' : selectedServerVoice;
+      const selectedMeta = serverVoices.find((v) => v.id === selectedServerVoice);
+      const voiceToUse =
+        langMode === 'slav' && selectedMeta?.engine !== 'gemini' ? 'slav' : selectedServerVoice;
       const base = (connectedServerBase ?? '').replace(/\/+$/, '');
-      const activeVoiceLabel =
-        serverVoices.find((v) => v.id === voiceToUse)?.label.split('(')[0].trim() || voiceToUse;
+      const activeMeta = serverVoices.find((v) => v.id === voiceToUse);
+      const activeVoiceLabel = activeMeta?.label.split('(')[0].trim() || voiceToUse;
+      const isGeminiVoice = activeMeta?.engine === 'gemini';
       try {
         setIsSpeaking(true);
         synthesisFinishedRef.current = false;
-        setTtsProgressMsg(`Se generează audio pe server (${activeVoiceLabel})...`);
+        setTtsProgressMsg(
+          isGeminiVoice
+            ? `Se generează audio cu Gemini TTS (${activeVoiceLabel})...`
+            : `Se generează audio pe server (${activeVoiceLabel})...`
+        );
         setTtsProgressPct(45);
         const resp = await fetch(`${base}/api/tts`, {
           method: 'POST',
@@ -412,7 +419,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
         setTtsProgressMsg(null);
         setTtsProgressPct(null);
         audioQueueRef.current.push(URL.createObjectURL(blob));
-        await pumpAudioQueue(1.0, controller.signal);
+        await pumpAudioQueue(isGeminiVoice ? speechRate : 1.0, controller.signal);
         return;
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') {
@@ -426,6 +433,14 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
         setIsSpeaking(false);
         setTtsProgressMsg(null);
         setTtsProgressPct(null);
+        if (isGeminiVoice) {
+          const detail =
+            err instanceof Error && err.message
+              ? err.message
+              : 'Vocea Gemini TTS nu a răspuns momentan. Alege Alina/Emil sau încearcă din nou.';
+          setTtsErrorMsg({ text: textToRead, lang: langMode, detail });
+          return;
+        }
         const fallbackLabel =
           connectedServerBase === ''
             ? 'Serverul vocal nu a răspuns; trec pe vocea românească Piper din browser.'
@@ -1538,10 +1553,10 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
             3. Voci Românești &amp; Cache Rapid
           </h4>
           <p className="text-sm text-[#3d3128] dark:text-[#c2b9ac] m-0 leading-relaxed">
-            Serverul integrat oferă instant vocile neurale românești{' '}
-            <strong>Alina și Emil</strong> (plus <strong>Dmitry</strong> pentru slavonă), iar în
-            browser poți descărca și salva local vocile Piper (<strong>Mihai, Liana, Sanda, Lili, Raluca</strong>)
-            cu redare cursivă, pe fragmente scurte.
+            Serverul integrat oferă vocile neurale <strong>Alina și Emil</strong> (plus{' '}
+            <strong>Dmitry</strong> pentru slavonă) și <strong>Gemini 2.5 Flash TTS</strong>{' '}
+            (<strong>Kore, Zephyr, Charon, Fenrir</strong>), iar în browser poți descărca și salva
+            local vocile Piper (<strong>Mihai, Liana, Sanda, Lili, Raluca</strong>).
           </p>
         </article>
       </section>
