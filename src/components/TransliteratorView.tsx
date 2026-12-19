@@ -607,7 +607,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
   const activeVoiceSummary = useMemo(() => {
     if (ttsEngine === 'server' && hasServerTTS) {
       const found = serverVoices.find((v) => v.id === selectedServerVoice);
-      return found ? found.label.split('—')[0].trim() : selectedServerVoice;
+      return found ? found.label.split('(')[0].trim() : selectedServerVoice;
     }
     if (ttsEngine === 'piper_browser') {
       const found = BROWSER_PIPER_VOICES.find((v) => v.id === selectedPiperBrowserVoice);
@@ -687,7 +687,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
             ) : (
               <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 text-sm text-[#57514b] dark:text-[#c2b9ac] w-full lg:w-auto min-w-0">
                 <span className="font-medium whitespace-nowrap text-xs sm:text-sm">
-                  Recenzie decodare:
+                  Mod de decodare:
                 </span>
                 <select
                   value={decodeMode}
@@ -1430,8 +1430,8 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
           <p className="text-sm text-[#3d3128] dark:text-[#c2b9ac] m-0 leading-relaxed">
             Serverul integrat oferă instant vocile neurale românești{' '}
             <strong>Alina și Emil</strong> (plus <strong>Dmitry</strong> pentru slavonă), iar în
-            browser poți descărca și salva local vocile Piper (
-            <strong>Mihai, Liana, Sanda, Lili, Raluca</strong>) cu redare în streaming pe propoziții.
+            browser poți descărca și salva local vocile Piper (<strong>Mihai, Liana, Sanda, Lili, Raluca</strong>)
+            cu redare cursivă, pe fragmente scurte.
           </p>
         </article>
       </section>

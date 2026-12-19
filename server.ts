@@ -73,7 +73,6 @@ const ALLOWED_VOCI_FILES = new Set<string>([
   'ru_RU-dmitri-medium.onnx.json',
 ]);
 
-const edgeTts = new EdgeTTS({ timeout: TTS_TIMEOUT_MS });
 const inFlightSyntheses = new Map<string, Promise<Buffer>>();
 const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
 
@@ -200,7 +199,8 @@ async function synthesizeEdgeMp3(text: string, voice: ServerVoiceDef, rate: numb
   const buffers: Buffer[] = [];
 
   for (const chunk of chunks) {
-    const result = await edgeTts.generate(chunk, voice.name, {
+    const tts = new EdgeTTS({ timeout: TTS_TIMEOUT_MS });
+    const result = await tts.generate(chunk, voice.name, {
       rate: rateStr,
       outputFormat: Constants.OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3,
       timeout: TTS_TIMEOUT_MS,

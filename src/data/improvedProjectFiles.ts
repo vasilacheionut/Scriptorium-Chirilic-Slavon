@@ -33,7 +33,7 @@ export const AUDIT_FINDINGS: AuditFinding[] = [
     problem:
       'ThreadingHTTPServer poate primi două cereri simultane pentru același text; ambele scriu simultan în același fișier cache, corupând MP3/WAV-ul.',
     solution:
-      'Adăugarea unui lock pe cheie de cache (threading.Lock) și scriere atomică într-un fișier temporar urmată de os.replace().'
+      'Adăugarea unei blocări pe cheie de cache (threading.Lock) și scriere atomică într-un fișier temporar urmată de os.replace().'
   },
   {
     id: 'f3',
@@ -41,9 +41,9 @@ export const AUDIT_FINDINGS: AuditFinding[] = [
     severity: 'Important',
     title: 'Lipsă timeout la subprocess Piper și trunchiere tăcută la 3500 caractere',
     problem:
-      'Apelul subprocess.run() pentru Piper nu are timeout și poate bloca un thread indefinit; textele peste 3500 caractere sunt tăiate fără avertisment.',
+      'Apelul subprocess.run() pentru Piper nu are limită de timp și poate bloca un fir de execuție indefinit; textele peste 3500 de caractere sunt tăiate fără avertisment.',
     solution:
-      'Timeout de 45s pe procesul Piper, suport pentru parametrul rate (viteză de citire) în Edge-TTS și Piper (--length-scale), și limită extinsă la 10.000 de caractere.'
+      'Limită de 45 s pe procesul Piper, suport pentru parametrul rate (viteza de citire) în Edge-TTS și Piper (--length-scale), precum și limită extinsă la 10.000 de caractere.'
   },
   {
     id: 'f4',
@@ -51,7 +51,7 @@ export const AUDIT_FINDINGS: AuditFinding[] = [
     severity: 'Critic',
     title: 'Erori lingvistice la decodarea ke/ki/ge/gi, Ѿ/ѿ, оу și ꙟн',
     problem:
-      '„кем” devine „cem” în loc de „chem”, „георге” devine „george”, „Ѿтоли” rămâne cu „Ѿ” netransliterat, digrama „оу” devine „ou” în loc de „u”, iar „ꙟнчерк” devine „înncerc”.',
+      '„кем” devine „cem” în loc de „chem”, „георге” devine „george”, „Ѿтолѣ” rămâne cu „Ѿ” netransliterat, digrama „оу” devine „ou” în loc de „u”, iar „ꙟнчерк” devine „înncerc”.',
     solution:
       'Reguli contextuale pentru к/г înainte de e/i/ѣ (ch/gh) în modul românesc, mapare completă pentru ѿ→ot, оу/оѵ/ѹ→u, prevenirea dublării lui „n” după ꙟ și ortografie autentică de tranziție.'
   },
@@ -59,11 +59,11 @@ export const AUDIT_FINDINGS: AuditFinding[] = [
     id: 'f5',
     file: 'transliterator_chirilic_slavon.html',
     severity: 'Important',
-    title: 'Dependență de API-uri vechi și lipsa persistenței',
+    title: 'Dependență de API-uri învechite și lipsa persistenței',
     problem:
-      'Copierea folosește document.execCommand("copy") (depreciat), checkServerTTS nu verifică Content-Type JSON, iar textul introdus se pierde la refresh.',
+      'Copierea folosește document.execCommand("copy") (învechit), checkServerTTS nu verifică Content-Type JSON, iar textul introdus se pierde la reîncărcarea paginii.',
     solution:
-      'Folosirea navigator.clipboard.writeText cu fallback sigur, validarea Content-Type: application/json, salvare automată în localStorage și control de viteză TTS.'
+      'Folosirea navigator.clipboard.writeText cu metodă de rezervă sigură, validarea Content-Type: application/json, salvare automată în localStorage și control al vitezei TTS.'
   },
   {
     id: 'f6',
@@ -71,9 +71,9 @@ export const AUDIT_FINDINGS: AuditFinding[] = [
     severity: 'Important',
     title: 'Reinstalare distructivă și lipsa verificărilor de sistem',
     problem:
-      'install.sh șterge venv la fiecare rulare, nu verifică python3-venv pe Ubuntu și start.sh folosește pkill -f fără a fixa directorul de lucru.',
+      'install.sh șterge venv la fiecare rulare, nu verifică python3-venv pe Ubuntu, iar start.sh folosește pkill -f fără a fixa directorul de lucru.',
     solution:
-      'Opțiune non-distructivă pentru venv (cu flag --recreate), verificare python3-venv, validare perechi .onnx + .onnx.json în voci.sh și gestionare curată prin PID în start.sh.'
+      'Opțiune nedistructivă pentru venv (cu parametrul --recreate), verificare python3-venv, validare perechi .onnx + .onnx.json în voci.sh și gestionare curată prin PID în start.sh.'
   }
 ];
 
@@ -707,17 +707,18 @@ const IMPROVED_HTML = `<!DOCTYPE html>
   <script>
     const state = { direction: "lat2cyr", isUpper: true, hasServerTTS: false, currentAudio: null };
     const EXAMPLES = {
-      matei_ro: "De atunci a început Iisus să propovăduiască și să zică: Pocăiți-vă, că s-a apropiat împărăția cerurilor.",
-      matei_sl: "Ѿтоли начатъ іи҃съ проповѣдати и глаголати: покайтесѧ, приближибосѧ цр҃ствіе нб҃сное.",
-      neacsu: "Mudromu i plemenitomu, i cistitomu i bogom darovanomu jupan Hanăș Begner ot Brașov mnog zdravie ot Neacșul ot Dlăgopole.",
-      coresi: "Кꙋ кꙋвѫнтꙋл лꙋи дм҃нꙋл кѣмъ пре оамени ла лꙋмина чеа адевѣратъ."
+      matei_ro: "De atunci a început Iisus să propovăduiască și să spună: Pocăiți-vă, căci s-a apropiat împărăția cerurilor.",
+      matei_sl: "Ѿтолѣ начатъ іи҃съ проповѣдати и глаголати: покайтесѧ, приближисѧ бо цр҃ство нб҃сное.",
+      neacsu: "Mudromu i plemenitomu, i cistitomu i bogom darovanomu jupan Hanăș Bengner ot Brașov mnogo zdravie ot Neacșul ot Dlăgopole.",
+      coresi: "Кꙋ врѣрѣ татълꙋи ши кꙋ ажꙋторюл фіюлꙋи ши кꙋ сфѫршитꙋл дх҃ꙋлꙋи сф҃нт, ам скрис ачѣсте сфѣнте кърци де ꙟнвъцътꙋръ съ фіе попилор рꙋмѫнещи съ ꙟнцѣлѣгъ, съ ꙟнвѣце рꙋмѫніи чине-с крещини."
     };
     const TITLO_DICT = {
       "исъ": "Iisus", "іисъ": "Iisus", "хсъ": "Hristos", "хрстосъ": "Hristos",
-      "бгъ": "Bog (Dumnezeu)", "бца": "Bogorodița", "гдь": "Domnul", "гсдь": "Domnul",
-      "дхъ": "Duh", "црство": "împărăție", "црствіе": "împărăție", "нбсное": "ceresc",
-      "стый": "sfântul", "стаѧ": "sfânta", "апслъ": "apostol", "єѵгліе": "evanghelie",
-      "члвѣкъ": "om", "снъ": "fiu", "оцъ": "tată", "млтва": "rugăciune", "спсъ": "Mântuitor"
+      "бгъ": "Dumnezeu", "бца": "Născătoarea de Dumnezeu", "гдь": "Domnul", "гсдь": "Domnul",
+      "дхъ": "Duh", "дхꙋлꙋи": "Duhului", "црство": "împărăție", "црствіе": "împărăție",
+      "нбсное": "ceresc", "сфнтъ": "sfânt", "сфнт": "sfânt", "стый": "sfântul", "стаѧ": "sfânta",
+      "апслъ": "apostol", "єѵгліе": "evanghelie", "члвѣкъ": "om", "снъ": "fiu",
+      "оцъ": "tată", "млтва": "rugăciune", "спсъ": "Mântuitor"
     };
     const MARKS = /[\\u0300-\\u036F\\u0483-\\u0489\\u2DE0-\\u2DFF\\uA66F-\\uA67D\\uA69E\\uA69F]/g;
 
@@ -761,10 +762,10 @@ const IMPROVED_HTML = `<!DOCTYPE html>
         [/ea/gi, m => preserveCase(m, style === "tranzitie" ? "еа" : "ѣ")],
         [/ia/gi, m => preserveCase(m, style === "slavon" ? "ꙗ" : "я")],
         [/iu/gi, m => preserveCase(m, "ю")],
-        [/(^|\\b)în(?=[n])/gi, m => preserveCase(m, style === "clasic" ? "ꙟ" : style === "tranzitie" ? "în" : "ѫ")],
-        [/(^|\\b)în/gi, m => preserveCase(m, style === "clasic" ? "ꙟн" : style === "tranzitie" ? "în" : "ѫн")],
-        [/(^|\\b)îm(?=[m])/gi, m => preserveCase(m, style === "clasic" ? "ꙟ" : style === "tranzitie" ? "îm" : "ѫ")],
-        [/(^|\\b)îm/gi, m => preserveCase(m, style === "clasic" ? "ꙟм" : style === "tranzitie" ? "îm" : "ѫм")]
+        [/(^|[^a-zA-ZăâîșțĂÂÎȘȚ])în(?=[n])/gi, (_m, sep) => sep + preserveCase(_m.slice(sep.length), style === "clasic" ? "ꙟ" : style === "tranzitie" ? "în" : "ѫ")],
+        [/(^|[^a-zA-ZăâîșțĂÂÎȘȚ])în/gi, (_m, sep) => sep + preserveCase(_m.slice(sep.length), style === "clasic" ? "ꙟн" : style === "tranzitie" ? "în" : "ѫн")],
+        [/(^|[^a-zA-ZăâîșțĂÂÎȘȚ])îm(?=[m])/gi, (_m, sep) => sep + preserveCase(_m.slice(sep.length), style === "clasic" ? "ꙟ" : style === "tranzitie" ? "îm" : "ѫ")],
+        [/(^|[^a-zA-ZăâîșțĂÂÎȘȚ])îm/gi, (_m, sep) => sep + preserveCase(_m.slice(sep.length), style === "clasic" ? "ꙟм" : style === "tranzitie" ? "îm" : "ѫм")]
       ];
       for (const [re, fn] of rules) res = res.replace(re, fn);
       const map = style === "tranzitie"
@@ -779,11 +780,14 @@ const IMPROVED_HTML = `<!DOCTYPE html>
     function cyrillicToLatin(text, mode) {
       if (!text) return "";
       let res = text.replace(/[\\u0400-\\u052F\\u2DE0-\\u2DFF\\uA640-\\uA69F]+/g, word => {
+        const hasTitlo = /[\\u0483\\u0487]/.test(word);
         const clean = word.replace(MARKS, "").toLowerCase();
-        if (TITLO_DICT[clean]) return preserveCase(word, TITLO_DICT[clean]);
+        if (hasTitlo && TITLO_DICT[clean]) return preserveCase(word, TITLO_DICT[clean]);
         return word.replace(MARKS, "");
       });
-      res = res.replace(/([бвгджѕзклмнпрстфхцчшщџ])ъ(?=\\s|$|[.,;:!?])/gi, "$1");
+      if (mode === "slavonic") {
+        res = res.replace(/([бвгджѕзклмнпрстфхцчшщџ])ъ(?=\\s|$|[.,;:!?])/gi, "$1");
+      }
       res = res.replace(/оу|оѵ|ѡу/gi, m => preserveCase(m, "u")).replace(/ꙟ(?=[нм])/gi, m => m === "Ꙟ" ? "Î" : "î");
       if (mode === "romanian") {
         res = res.replace(/к(?=[еєиіѣ])/gi, m => m === "К" ? "Ch" : "ch").replace(/г(?=[еєиіѣ])/gi, m => m === "Г" ? "Gh" : "gh");
@@ -792,6 +796,9 @@ const IMPROVED_HTML = `<!DOCTYPE html>
       const map = { а:"a",А:"A",б:"b",Б:"B",в:"v",В:"V",г:"g",Г:"G",д:"d",Д:"D",е:"e",Е:"E",є:"e",Є:"E",ж:"j",Ж:"J",ѕ:"z",Ѕ:"Z",з:"z",З:"Z",и:"i",И:"I",і:"i",І:"I",й:"i",Й:"I",к:"c",К:"C",л:"l",Л:"L",м:"m",М:"M",н:"n",Н:"N",о:"o",О:"O",ѡ:"o",Ѡ:"O",ѿ:"ot",Ѿ:"Ot",п:"p",П:"P",р:"r",Р:"R",с:"s",С:"S",т:"t",Т:"T",у:"u",У:"U",ꙋ:"u",Ѹ:"U",ѹ:"u",ф:"f",Ф:"F",х:"h",Х:"H",ц:"ț",Ц:"Ț",ч:"c",Ч:"C",ш:"ș",Ш:"Ș",щ:"șt",Щ:"Șt",ъ:"ă",Ъ:"Ă",ы:"î",Ы:"Î",ь:"",Ь:"",ѣ:"ea",Ѣ:"Ea",ю:"iu",Ю:"Iu",я:"ia",Я:"Ia",ꙗ:"ia",Ꙗ:"Ia",ѧ:"ia",Ѧ:"Ia",ѫ:"î",Ѫ:"Î",ꙟ:"în",Ꙟ:"În",ѯ:"x",Ѯ:"X",ѱ:"ps",Ѱ:"Ps",ѳ:"t",Ѳ:"T",ѵ:"i",Ѵ:"I",џ:"g",Џ:"G" };
       let out = "";
       for (const ch of res) out += map[ch] ?? ch;
+      if (mode === "romanian") {
+        out = out.replace(/([a-zA-ZăâîșțĂÂÎȘȚ])î(?=[a-zA-ZăâîșțĂÂÎȘȚ])/g, "$1â");
+      }
       return out;
     }
 

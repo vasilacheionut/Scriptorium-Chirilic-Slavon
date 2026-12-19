@@ -16,13 +16,13 @@ export const TITLO_DICTIONARY: TitloEntry[] = [
   { key: 'хсъ', cyrillic: 'хс҃ъ', expansion: 'Христосъ', meaningRo: 'Hristos' },
   { key: 'хрстосъ', cyrillic: 'хр҃стосъ', expansion: 'Христосъ', meaningRo: 'Hristos' },
   { key: 'хс', cyrillic: 'хс҃', expansion: 'Христос', meaningRo: 'Hristos' },
-  { key: 'бгъ', cyrillic: 'бг҃ъ / б҃гъ', expansion: 'Богъ', meaningRo: 'Bog (Dumnezeu)' },
+  { key: 'бгъ', cyrillic: 'бг҃ъ / б҃гъ', expansion: 'Богъ', meaningRo: 'Dumnezeu' },
   { key: 'бг', cyrillic: 'бг҃', expansion: 'Бог', meaningRo: 'Dumnezeu' },
   { key: 'бга', cyrillic: 'бг҃а', expansion: 'Бога', meaningRo: 'lui Dumnezeu' },
   { key: 'бгꙋ', cyrillic: 'бг҃ꙋ', expansion: 'Богу', meaningRo: 'lui Dumnezeu' },
   { key: 'бже', cyrillic: 'бж҃е', expansion: 'Боже', meaningRo: 'Dumnezeule' },
   { key: 'бжіи', cyrillic: 'бж҃іи', expansion: 'Божій', meaningRo: 'dumnezeiesc' },
-  { key: 'бца', cyrillic: 'бц҃а', expansion: 'Богородица', meaningRo: 'Bogorodița (Născătoarea de Dumnezeu)' },
+  { key: 'бца', cyrillic: 'бц҃а', expansion: 'Богородица', meaningRo: 'Născătoarea de Dumnezeu (Bogorodița)' },
   { key: 'бцы', cyrillic: 'бц҃ы', expansion: 'Богородицы', meaningRo: 'Născătoarei de Dumnezeu' },
   { key: 'гдь', cyrillic: 'гд҃ь', expansion: 'Господь', meaningRo: 'Domnul' },
   { key: 'гсдь', cyrillic: 'гс҃дь', expansion: 'Господь', meaningRo: 'Domnul' },
@@ -33,6 +33,7 @@ export const TITLO_DICTIONARY: TitloEntry[] = [
   { key: 'дхъ', cyrillic: 'дх҃ъ', expansion: 'Духъ', meaningRo: 'Duh' },
   { key: 'дха', cyrillic: 'дх҃а', expansion: 'Духа', meaningRo: 'Duhului' },
   { key: 'дхꙋ', cyrillic: 'дх҃ꙋ', expansion: 'Духу', meaningRo: 'Duhului' },
+  { key: 'дхꙋлꙋи', cyrillic: 'дх҃ꙋлꙋи', expansion: 'Дꙋхꙋлꙋи', meaningRo: 'Duhului' },
   { key: 'дша', cyrillic: 'дш҃а', expansion: 'Душа', meaningRo: 'suflet' },
   { key: 'црство', cyrillic: 'цр҃ство', expansion: 'Царство', meaningRo: 'împărăție' },
   { key: 'црствіе', cyrillic: 'цр҃ствіе', expansion: 'Царствіе', meaningRo: 'împărăție' },
@@ -42,6 +43,8 @@ export const TITLO_DICTIONARY: TitloEntry[] = [
   { key: 'нбсное', cyrillic: 'нб҃сное', expansion: 'Небесное', meaningRo: 'ceresc' },
   { key: 'нбси', cyrillic: 'нб҃си', expansion: 'Небеси', meaningRo: 'ceruri' },
   { key: 'нбсѣхъ', cyrillic: 'нб҃сѣхъ', expansion: 'Небесѣхъ', meaningRo: 'în ceruri' },
+  { key: 'сфнтъ', cyrillic: 'сф҃нтъ', expansion: 'Сфѫнтъ', meaningRo: 'sfânt' },
+  { key: 'сфнт', cyrillic: 'сф҃нт', expansion: 'Сфѫнт', meaningRo: 'sfânt' },
   { key: 'стый', cyrillic: 'ст҃ый', expansion: 'Святый', meaningRo: 'sfântul' },
   { key: 'стыи', cyrillic: 'ст҃ыи', expansion: 'Святый', meaningRo: 'sfântul' },
   { key: 'стаѧ', cyrillic: 'ст҃аѧ', expansion: 'Святая', meaningRo: 'sfânta' },
@@ -59,7 +62,7 @@ export const TITLO_DICTIONARY: TitloEntry[] = [
   { key: 'отцъ', cyrillic: 'от҃цъ', expansion: 'Отецъ', meaningRo: 'tată' },
   { key: 'мти', cyrillic: 'мт҃и', expansion: 'Мати', meaningRo: 'maică' },
   { key: 'два', cyrillic: 'дв҃а', expansion: 'Дѣва', meaningRo: 'fecioară' },
-  { key: 'пррокъ', cyrillic: 'пр҃рокъ', expansion: 'Пророкъ', meaningRo: 'prooroc' },
+  { key: 'пррокъ', cyrillic: 'пр҃рокъ', expansion: 'Пророкъ', meaningRo: 'proroc' },
   { key: 'млтва', cyrillic: 'мл҃тва', expansion: 'Молитва', meaningRo: 'rugăciune' },
   { key: 'млсть', cyrillic: 'мл҃сть', expansion: 'Милость', meaningRo: 'milă' },
   { key: 'спсъ', cyrillic: 'сп҃съ', expansion: 'Спасъ', meaningRo: 'Mântuitor' },
@@ -90,7 +93,7 @@ export function latinToCyrillic(text: string, style: OrthoStyle = 'clasic'): str
   if (!text) return '';
   let res = text;
 
-  const rules: Array<[RegExp, (m: string) => string]> = [
+  const rules: Array<[RegExp, (m: string, ...args: string[]) => string]> = [
     [/chea/gi, (m) => preserveCase(m, style === 'tranzitie' ? 'кеа' : 'кѣ')],
     [/ghea/gi, (m) => preserveCase(m, style === 'tranzitie' ? 'геа' : 'гѣ')],
     [/cea/gi, (m) => preserveCase(m, style === 'tranzitie' ? 'чеа' : 'чѣ')],
@@ -108,10 +111,10 @@ export function latinToCyrillic(text: string, style: OrthoStyle = 'clasic'): str
     [/ia/gi, (m) => preserveCase(m, style === 'slavon' ? 'ꙗ' : 'я')],
     [/iu/gi, (m) => preserveCase(m, 'ю')],
     [/oa/gi, (m) => preserveCase(m, style === 'slavon' ? 'ѡа' : 'оа')],
-    [/(^|\b)în(?=[n])/gi, (m) => preserveCase(m, style === 'clasic' ? 'ꙟ' : style === 'tranzitie' ? 'în' : 'ѫ')],
-    [/(^|\b)în/gi, (m) => preserveCase(m, style === 'clasic' ? 'ꙟн' : style === 'tranzitie' ? 'în' : 'ѫн')],
-    [/(^|\b)îm(?=[m])/gi, (m) => preserveCase(m, style === 'clasic' ? 'ꙟ' : style === 'tranzitie' ? 'îm' : 'ѫ')],
-    [/(^|\b)îm/gi, (m) => preserveCase(m, style === 'clasic' ? 'ꙟм' : style === 'tranzitie' ? 'îm' : 'ѫм')]
+    [/(^|[^a-zA-ZăâîșțĂÂÎȘȚ])în(?=[n])/gi, (m, sep = '') => sep + preserveCase(m.slice(sep.length), style === 'clasic' ? 'ꙟ' : style === 'tranzitie' ? 'în' : 'ѫ')],
+    [/(^|[^a-zA-ZăâîșțĂÂÎȘȚ])în/gi, (m, sep = '') => sep + preserveCase(m.slice(sep.length), style === 'clasic' ? 'ꙟн' : style === 'tranzitie' ? 'în' : 'ѫн')],
+    [/(^|[^a-zA-ZăâîșțĂÂÎȘȚ])îm(?=[m])/gi, (m, sep = '') => sep + preserveCase(m.slice(sep.length), style === 'clasic' ? 'ꙟ' : style === 'tranzitie' ? 'îm' : 'ѫ')],
+    [/(^|[^a-zA-ZăâîșțĂÂÎȘȚ])îm/gi, (m, sep = '') => sep + preserveCase(m.slice(sep.length), style === 'clasic' ? 'ꙟм' : style === 'tranzitie' ? 'îm' : 'ѫм')]
   ];
 
   for (const [regex, fn] of rules) {
@@ -182,12 +185,13 @@ const CYR_CHAR_MAP: Record<string, string> = {
 export function cyrillicToLatin(text: string, mode: DecodeMode = 'romanian'): string {
   if (!text) return '';
 
-  // 1. Expand Nomina Sacra / Titlo abbreviations
+  // 1. Expand Nomina Sacra / Titlo abbreviations strictly when marked with titlo/pokrytie
+  // so plain words like "два" (doi) are never confused with "дв҃а" (Fecioară).
   let res = text.replace(/[\u0400-\u052F\u2DE0-\u2DFF\uA640-\uA69F]+/g, (word) => {
-    const hasTitlo = word.includes('\u0483');
+    const hasTitlo = /[\u0483\u0487]/.test(word);
     const stripped = word.replace(COMBINING_SLAVONIC_MARKS, '').toLowerCase();
     const hit = TITLO_MAP.get(stripped);
-    if (hit && (hasTitlo || stripped.length <= 5)) {
+    if (hit && hasTitlo) {
       const found = hit.meaningRo;
       return word[0] === word[0].toUpperCase() && word[0] !== word[0].toLowerCase()
         ? found.charAt(0).toUpperCase() + found.slice(1)
@@ -196,8 +200,11 @@ export function cyrillicToLatin(text: string, mode: DecodeMode = 'romanian'): st
     return word.replace(COMBINING_SLAVONIC_MARKS, '');
   });
 
-  // 2. Remove final silent hard sign (ъ)
-  res = res.replace(/([бвгджѕзклмнпрстфхцчшщџ])ъ(?=\s|$|[.,;:!?«»„”"'])/gi, '$1');
+  // 2. Remove final silent hard sign (ъ) in Church Slavonic mode only;
+  // in Romanian Cyrillic, final ъ normally represents the vowel ă (e.g. съ → să, апъ → apă).
+  if (mode === 'slavonic') {
+    res = res.replace(/([бвгджѕзклмнпрстфхцчшщџ])ъ(?=\s|$|[.,;:!?«»„”"'])/gi, '$1');
+  }
 
   // 3. Digraphs and contextual rules
   res = res
@@ -217,6 +224,11 @@ export function cyrillicToLatin(text: string, mode: DecodeMode = 'romanian'): st
   let out = '';
   for (const ch of res) {
     out += CYR_CHAR_MAP[ch] !== undefined ? CYR_CHAR_MAP[ch] : ch;
+  }
+
+  // In Romanian decoding mode, apply standard DOOM3 orthography (â inside words)
+  if (mode === 'romanian') {
+    out = out.replace(/([a-zA-ZăâîșțĂÂÎȘȚ])î(?=[a-zA-ZăâîșțĂÂÎȘȚ])/g, '$1â');
   }
 
   return out;
@@ -252,13 +264,14 @@ export function analyzeInterlinear(
         .replace(COMBINING_SLAVONIC_MARKS, '')
         .toLowerCase();
 
+      const hasTitloMark = /[\u0483\u0487]/.test(token);
       const titloEntry =
-        direction === 'cyr2lat' && token.includes('\u0483')
+        direction === 'cyr2lat' && hasTitloMark
           ? TITLO_MAP.get(strippedLower)
           : undefined;
 
       const cyrillicNumber =
-        direction === 'cyr2lat' && (token.includes('\u0483') || token.includes('҂'))
+        direction === 'cyr2lat' && (hasTitloMark || token.includes('҂'))
           ? cyrillicToNumber(token.replace(/[.,;:!?«»„”"'()[\]]/g, ''))
           : null;
 

@@ -11,39 +11,39 @@ export const EXAMPLES: ExampleDocument[] = [
   {
     id: 'matei_ro',
     label: 'Matei 4:17–18 (Română)',
-    sourceInfo: 'Text biblic în română modernă pentru conversie chirilică',
+    sourceInfo: 'Evanghelia după Matei 4:17–18 — Biblia Sinodală (ediția BOR)',
     direction: 'lat2cyr',
-    text: 'De atunci a început Iisus să propovăduiască și să zică: Pocăiți-vă, că s-a apropiat împărăția cerurilor. Și umblând pe lângă Marea Galileii, a văzut doi frați, pe Simon ce se numește Petru și pe Andrei, fratele lui, aruncând mreaja în mare, căci erau pescari.'
+    text: 'De atunci a început Iisus să propovăduiască și să spună: Pocăiți-vă, căci s-a apropiat împărăția cerurilor. Pe când umbla pe lângă Marea Galileii, a văzut pe doi frați, pe Simon ce se numește Petru și pe Andrei, fratele lui, care aruncau mreaja în mare, căci erau pescari.'
   },
   {
     id: 'matei_sl',
     label: 'Matei 4:17–18 (Slavonă)',
-    sourceInfo: 'Evangheliar slavon cu semne titlo și abrevieri bisericești',
+    sourceInfo: 'Evanghelia după Matei 4:17–18 — slavonă bisericească (cu semne titlo și abrevieri)',
     direction: 'cyr2lat',
     decodeMode: 'slavonic',
-    text: 'Ѿтоли начатъ іи҃съ проповѣдати и глаголати: покайтесѧ, приближибосѧ цр҃ствіе нб҃сное. Ходѧ же при мори галілейстѣмъ, видѣ два брата, сімона глаголемаго петра, и андреа брата єгѡ, вметающа мрежи въ море: бѣста бо рыбарѧ.'
+    text: 'Ѿтолѣ начатъ іи҃съ проповѣдати и глаголати: покайтесѧ, приближисѧ бо цр҃ство нб҃сное. Ходѧ же при мори галілейстѣмъ, видѣ два брата, сімона глаголемаго петра, и андреа брата єгѡ, вметающа мрежи въ море: бѣста бо рыбарѧ.'
   },
   {
     id: 'neacsu',
     label: 'Scrisoarea lui Neacșu (1521)',
-    sourceInfo: 'Câmpulung, anul ҂зк҃ѳ (7029 / 1521)',
+    sourceInfo: 'Câmpulung (Dlăgopole), 29–30 iunie 1521 · Anul ҂зк҃ѳ (7029)',
     direction: 'lat2cyr',
-    text: 'Mudromu i plemenitomu, i cistitomu i bogom darovanomu jupan Hanăș Begner ot Brașov mnog zdravie ot Neacșul ot Dlăgopole. I pak dau știre domnietale za lucrul turcilor, cum am auzit eu că împăratul au ieșit den Sofiia...'
+    text: 'Mudromu i plemenitomu, i cistitomu i bogom darovanomu jupan Hanăș Bengner ot Brașov mnogo zdravie ot Neacșul ot Dlăgopole. I pak dau știre domniiatale za lucrul turcilor, cum am auzit eu că împăratul au ieșit den Sofiia, și aimintrea nu e, și se-au dus în sus pre Dunăre.'
   },
   {
     id: 'tatal_nostru',
     label: 'Tatăl Nostru',
-    sourceInfo: 'Rugăciune tradițională în limba română',
+    sourceInfo: 'Rugăciunea domnească — textul liturgic oficial (BOR)',
     direction: 'lat2cyr',
-    text: 'Tatăl nostru Carele ești în ceruri, sfințească-se numele Tău, vie împărăția Ta, facă-se voia Ta, precum în cer așa și pe pământ. Pâinea noastră cea spre ființă dă-ne-o nouă astăzi și ne iartă nouă greșelile noastre, precum și noi iertăm greșiților noștri.'
+    text: 'Tatăl nostru, Care ești în ceruri, sfințească-Se numele Tău, vie împărăția Ta, fie voia Ta, precum în cer, așa și pe pământ. Pâinea noastră cea de toate zilele dă-ne-o nouă astăzi și ne iartă nouă greșelile noastre, precum și noi iertăm greșiților noștri. Și nu ne duce pe noi în ispită, ci ne izbăvește de cel rău.'
   },
   {
     id: 'coresi',
-    label: 'Coresi (Chirilică Românească)',
-    sourceInfo: 'Fragment chirilic românesc cu iat (ѣ), ius (ѫ) și titlo',
+    label: 'Coresi (1561)',
+    sourceInfo: 'Diaconul Coresi — Epilogul Tetraevanghelului (Brașov, 1561 · ҂зѯ҃ѳ)',
     direction: 'cyr2lat',
     decodeMode: 'romanian',
-    text: 'Кꙋ кꙋвѫнтꙋл лꙋи дм҃нꙋл кѣмъ пре оамени ла лꙋмина чеа адевѣратъ ши кꙋм сѫ нꙋ кꙋтезъм ꙟнтре кѣле некꙋратє.'
+    text: 'Кꙋ врѣрѣ татълꙋи ши кꙋ ажꙋторюл фіюлꙋи ши кꙋ сфѫршитꙋл дх҃ꙋлꙋи сф҃нт, ам скрис ачѣсте сфѣнте кърци де ꙟнвъцътꙋръ съ фіе попилор рꙋмѫнещи съ ꙟнцѣлѣгъ, съ ꙟнвѣце рꙋмѫніи чине-с крещини.'
   }
 ];
 
@@ -72,13 +72,13 @@ export const CYRILLIC_GUIDE: GuideGlyph[] = [
   { glyph: 'М м', name: 'Mislete', phonetic: 'm', numericValue: '40', example: 'мамъ (mamă)', category: 'baza' },
   { glyph: 'Н н', name: 'Naș', phonetic: 'n', numericValue: '50', example: 'ноапте (noapte)', category: 'baza' },
   { glyph: 'О о / Ѡ ѡ', name: 'On / Omega', phonetic: 'o', numericValue: '70 / 800', example: 'ом (om), ѡм (om)', category: 'slavon' },
-  { glyph: 'Ѿ ѿ', name: 'Ot', phonetic: 'ot (din / de la)', example: 'ѿтоли (de atunci)', category: 'slavon' },
+  { glyph: 'Ѿ ѿ', name: 'Ot', phonetic: 'ot (din / de la)', example: 'ѿтолѣ (de atunci)', category: 'slavon' },
   { glyph: 'П п', name: 'Pocoi', phonetic: 'p', numericValue: '80', example: 'паче (pace)', category: 'baza' },
-  { glyph: 'Р р', name: 'Rîțî', phonetic: 'r', numericValue: '100', example: 'рог (rog)', category: 'baza' },
+  { glyph: 'Р р', name: 'Râți', phonetic: 'r', numericValue: '100', example: 'рог (rog)', category: 'baza' },
   { glyph: 'С с', name: 'Slovo', phonetic: 's', numericValue: '200', example: 'соаре (soare)', category: 'baza' },
-  { glyph: 'Т т', name: 'Tferdo', phonetic: 't', numericValue: '300', example: 'татъл (tatăl)', category: 'baza' },
+  { glyph: 'Т т', name: 'Tverdo', phonetic: 't', numericValue: '300', example: 'татъл (tatăl)', category: 'baza' },
   { glyph: 'Ѹ ꙋ / Оу оу', name: 'Uc', phonetic: 'u', numericValue: '400', example: 'ꙋн (un), оученїе (învățătură)', category: 'slavon' },
-  { glyph: 'Ф ф', name: 'Fîrtă', phonetic: 'f', numericValue: '500', example: 'фрате (frate)', category: 'baza' },
+  { glyph: 'Ф ф', name: 'Fert (Fîrtă)', phonetic: 'f', numericValue: '500', example: 'фрате (frate)', category: 'baza' },
   { glyph: 'Х х', name: 'Her', phonetic: 'h', numericValue: '600', example: 'хар (har)', category: 'baza' },
   { glyph: 'Ц ц', name: 'Țî', phonetic: 'ț', numericValue: '900', example: 'царъ (țară)', category: 'romanesc' },
   { glyph: 'Ч ч', name: 'Cerv', phonetic: 'ce / ci', numericValue: '90', example: 'чер (cer), атꙋнч (atunci)', category: 'baza' },
@@ -91,9 +91,9 @@ export const CYRILLIC_GUIDE: GuideGlyph[] = [
   { glyph: 'Ю ю', name: 'Iu', phonetic: 'iu', example: 'юбире (iubire)', category: 'baza' },
   { glyph: 'Я я / Ꙗ ꙗ', name: 'Ia', phonetic: 'ia', example: 'ярнъ (iarnă)', category: 'baza' },
   { glyph: 'Ѧ ѧ', name: 'Ius mic', phonetic: 'ia / ea', example: 'вѧцъ (viață)', category: 'slavon' },
-  { glyph: 'Ѫ ѫ', name: 'Ius mare', phonetic: 'î / â', example: 'пѫне (pâine)', category: 'romanesc' },
+  { glyph: 'Ѫ ѫ', name: 'Ius mare', phonetic: 'î / â', example: 'пѫмѫнт (pământ)', category: 'romanesc' },
   { glyph: 'Ꙟ ꙟ', name: 'În (românesc)', phonetic: 'în / îm', example: 'ꙟнчерк (încerc)', category: 'romanesc' },
-  { glyph: 'Ѯ ѯ', name: 'Csi', phonetic: 'x', numericValue: '60', example: 'алеѯандръ (Alexandru)', category: 'slavon' },
+  { glyph: 'Ѯ ѯ', name: 'Csi', phonetic: 'x', numericValue: '60', example: 'алеѯандрꙋ (Alexandru)', category: 'slavon' },
   { glyph: 'Ѱ ѱ', name: 'Psi', phonetic: 'ps', numericValue: '700', example: 'ѱалм (psalm)', category: 'slavon' },
   { glyph: 'Ѳ ѳ', name: 'Fita', phonetic: 't / th / f', numericValue: '9', example: 'ѳеодор (Teodor)', category: 'slavon' },
   { glyph: 'Ѵ ѵ', name: 'Ijița', phonetic: 'i / v', numericValue: '400', example: 'мѵр (mir)', category: 'slavon' }

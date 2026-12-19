@@ -79,7 +79,7 @@ export const NumeralsView: React.FC<NumeralsViewProps> = ({ onNotify }) => {
           Manuscrisele și tipăriturile românești vechi notează anii și numerele prin litere
           chirilice marcate cu semnul <strong>titlo (◌҃)</strong> și semnul de mii{' '}
           <strong>(҂)</strong>, de regulă în era bizantină de la Facerea Lumii (+5508 ani față de
-          era creștină).
+          era creștină, respectiv +5509 pentru lunile septembrie–decembrie).
         </p>
       </div>
 
