@@ -580,6 +580,9 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
 
   const handleSwap = () => {
     const nextDir: Direction = direction === 'lat2cyr' ? 'cyr2lat' : 'lat2cyr';
+    if (nextDir === 'cyr2lat') {
+      setDecodeMode(orthoStyle === 'slavon' ? 'slavonic' : 'romanian');
+    }
     if (outputText.trim()) {
       setInputText(outputText);
     }
@@ -694,8 +697,8 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                   onChange={(e) => setDecodeMode(e.target.value as DecodeMode)}
                   className="w-full sm:w-auto min-w-0 max-w-full px-3 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm bg-[#fcfbf7] dark:bg-[#141210] text-[#1c1917] dark:text-[#f2ede4] border border-[#ddd6c8] dark:border-[#38322d] rounded-lg focus-visible:outline-2 focus-visible:outline-[#8b231a]"
                 >
-                  <option value="romanian">Chirilică Românească (ке→che, ге→ghe)</option>
-                  <option value="slavonic">Slavonă Bisericească (ке→ce, titlo extins)</option>
+                  <option value="romanian">Chirilică Românească (ке→che, ъ→ă)</option>
+                  <option value="slavonic">Slavonă Bisericească (ке→ce, fără ъ final)</option>
                 </select>
               </label>
             )}
@@ -714,7 +717,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                 type="button"
                 onClick={() => {
                   setDirection(ex.direction);
-                  if (ex.decodeMode) setDecodeMode(ex.decodeMode);
+                  setDecodeMode(ex.decodeMode ?? 'romanian');
                   setInputText(ex.text);
                   setSelectedToken(null);
                 }}
@@ -1124,7 +1127,11 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
           <div className="px-3.5 sm:px-4 py-2.5 sm:py-3 bg-[#ede7da] dark:bg-[#221f1c] border-b border-[#ddd6c8] dark:border-[#2e2a26] flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-[var(--font-display)] text-lg sm:text-xl font-semibold text-[#8b231a] dark:text-[#e26d5c] m-0">
               {direction === 'lat2cyr'
-                ? 'Rezultat în Chirilică Românească'
+                ? orthoStyle === 'slavon'
+                  ? 'Rezultat în Chirilică (Stil Slavon)'
+                  : orthoStyle === 'tranzitie'
+                    ? 'Rezultat în Alfabet de Tranziție'
+                    : 'Rezultat în Chirilică Românească'
                 : 'Rezultat Transliterat în Română'}
             </h2>
             <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto justify-between sm:justify-end">

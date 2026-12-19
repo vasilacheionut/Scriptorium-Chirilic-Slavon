@@ -104,13 +104,13 @@ export const NumeralsView: React.FC<NumeralsViewProps> = ({ onNotify }) => {
 
           <div>
             <label className="block text-sm font-medium text-[#57514b] dark:text-[#c2b9ac] mb-1.5">
-              Introdu cifră sau an chirilic (ex: ҂зк҃ѳ, ҂зрч҃ѕ, ді҃)
+              Introdu cifră sau an chirilic (ex. ҂зк҃ѳ, ҂зрч҃ѕ, ді҃)
             </label>
             <input
               type="text"
               value={cyrInput}
               onChange={(e) => setCyrInput(e.target.value)}
-              placeholder="ex: ҂зк҃ѳ"
+              placeholder="ex. ҂зк҃ѳ"
               className="w-full px-3.5 sm:px-4 py-2.5 sm:py-3 min-h-[46px] text-base sm:text-xl bg-[#f9f6ef] dark:bg-[#141210] border border-[#ddd6c8] dark:border-[#38322d] rounded-lg text-[#1c1917] dark:text-[#f2ede4] focus:outline-none focus:border-[#8b231a] dark:focus:border-[#c94a38]"
             />
           </div>

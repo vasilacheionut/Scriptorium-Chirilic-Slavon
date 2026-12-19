@@ -623,21 +623,22 @@ const IMPROVED_HTML = `<!DOCTYPE html>
           </select>
         </div>
         <div class="group" id="decodeGroup" style="display:none;">
-          <span class="group-label">Recenzie:</span>
+          <span class="group-label">Mod de decodare:</span>
           <select id="decodeMode">
-            <option value="romanian">Chirilică Românească (ке→che, ге→ghe)</option>
-            <option value="slavonic">Slavonă Bisericească (ке→ce/ke, titlo)</option>
+            <option value="romanian">Chirilică Românească (ке→che, ъ→ă)</option>
+            <option value="slavonic">Slavonă Bisericească (ке→ce, fără ъ final)</option>
           </select>
         </div>
       </div>
 
       <div class="toolbar-row">
         <div class="group">
-          <span class="group-label">Exemple:</span>
+          <span class="group-label">Texte de probă:</span>
           <button class="example-btn" data-example="matei_ro">Matei 4:17–18 (Română)</button>
           <button class="example-btn" data-example="matei_sl">Matei 4:17–18 (Slavonă)</button>
-          <button class="example-btn" data-example="neacsu">Neacșu (1521)</button>
-          <button class="example-btn" data-example="coresi">Coresi</button>
+          <button class="example-btn" data-example="neacsu">Scrisoarea lui Neacșu (1521)</button>
+          <button class="example-btn" data-example="tatal_nostru">Tatăl Nostru</button>
+          <button class="example-btn" data-example="coresi">Coresi (1561)</button>
         </div>
       </div>
 
@@ -707,9 +708,10 @@ const IMPROVED_HTML = `<!DOCTYPE html>
   <script>
     const state = { direction: "lat2cyr", isUpper: true, hasServerTTS: false, currentAudio: null };
     const EXAMPLES = {
-      matei_ro: "De atunci a început Iisus să propovăduiască și să spună: Pocăiți-vă, căci s-a apropiat împărăția cerurilor.",
-      matei_sl: "Ѿтолѣ начатъ іи҃съ проповѣдати и глаголати: покайтесѧ, приближисѧ бо цр҃ство нб҃сное.",
-      neacsu: "Mudromu i plemenitomu, i cistitomu i bogom darovanomu jupan Hanăș Bengner ot Brașov mnogo zdravie ot Neacșul ot Dlăgopole.",
+      matei_ro: "De atunci a început Iisus să propovăduiască și să spună: Pocăiți-vă, căci s-a apropiat împărăția cerurilor. Pe când umbla pe lângă Marea Galileii, a văzut pe doi frați, pe Simon ce se numește Petru și pe Andrei, fratele lui, care aruncau mreaja în mare, căci erau pescari.",
+      matei_sl: "Ѿтолѣ начатъ іи҃съ проповѣдати и глаголати: покайтесѧ, приближисѧ бо цр҃ство нб҃сное. Ходѧ же при мори галілейстѣмъ, видѣ два брата, сімона глаголемаго петра, и андреа брата єгѡ, вметающа мрежи въ море: бѣста бо рыбарѧ.",
+      neacsu: "Mudromu i plemenitomu, i cistitomu i bogom darovanomu jupan Hanăș Bengner ot Brașov mnogo zdravie ot Neacșul ot Dlăgopole. I pak dau știre domniiatale za lucrul turcilor, cum am auzit eu că împăratul au ieșit den Sofiia, și aimintrea nu e, și se-au dus în sus pre Dunăre.",
+      tatal_nostru: "Tatăl nostru, Care ești în ceruri, sfințească-Se numele Tău, vie împărăția Ta, fie voia Ta, precum în cer, așa și pe pământ. Pâinea noastră cea de toate zilele dă-ne-o nouă astăzi și ne iartă nouă greșelile noastre, precum și noi iertăm greșiților noștri. Și nu ne duce pe noi în ispită, ci ne izbăvește de cel rău.",
       coresi: "Кꙋ врѣрѣ татълꙋи ши кꙋ ажꙋторюл фіюлꙋи ши кꙋ сфѫршитꙋл дх҃ꙋлꙋи сф҃нт, ам скрис ачѣсте сфѣнте кърци де ꙟнвъцътꙋръ съ фіе попилор рꙋмѫнещи съ ꙟнцѣлѣгъ, съ ꙟнвѣце рꙋмѫніи чине-с крещини."
     };
     const TITLO_DICT = {
@@ -937,13 +939,18 @@ const IMPROVED_HTML = `<!DOCTYPE html>
     document.getElementById("modeLatToCyr").onclick = () => setDirection("lat2cyr");
     document.getElementById("modeCyrToLat").onclick = () => setDirection("cyr2lat");
     document.getElementById("btnSwap").onclick = () => {
+      const nextDir = state.direction === "lat2cyr" ? "cyr2lat" : "lat2cyr";
+      if (nextDir === "cyr2lat") {
+        decodeMode.value = orthoStyle.value === "slavon" ? "slavonic" : "romanian";
+      }
       if (outputText.value.trim()) inputText.value = outputText.value;
-      setDirection(state.direction === "lat2cyr" ? "cyr2lat" : "lat2cyr");
+      setDirection(nextDir);
     };
     document.getElementById("btnClearAll").onclick = () => { stopAudio(); inputText.value = ""; updateConversion(); };
     document.getElementById("btnToggleCase").onclick = () => { state.isUpper = !state.isUpper; renderKeyboard(); };
     document.querySelectorAll(".example-btn").forEach(b => b.onclick = () => {
       const k = b.dataset.example;
+      decodeMode.value = k === "matei_sl" ? "slavonic" : "romanian";
       setDirection(k === "matei_sl" || k === "coresi" ? "cyr2lat" : "lat2cyr");
       inputText.value = EXAMPLES[k] || "";
       updateConversion();
