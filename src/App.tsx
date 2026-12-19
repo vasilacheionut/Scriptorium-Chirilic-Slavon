@@ -18,6 +18,59 @@ const STORAGE_KEYS = {
   theme: 'scriptorium_theme'
 } as const;
 
+const REMOVED_SAMPLE_PREFIXES = [
+  'Ѿтолѣ начатъ іи҃съ проповѣдати',
+  'Ѿтоли начатъ іи҃съ проповѣдати',
+  'Кꙋ врѣрѣ татълꙋи ши кꙋ ажꙋторюл',
+  'Кꙋ кꙋвѫнтꙋл лꙋи дм҃нꙋл',
+  'Mudromu i plemenitomu, i cistitomu'
+];
+
+const CYRILLIC_RE = /[\u0400-\u052F\u2DE0-\u2DFF\uA640-\uA69F]/;
+const LATIN_RE = /[A-Za-zĂÂÎȘȚăâîșț]/;
+
+function readInitialWorkspace(): {
+  text: string;
+  direction: Direction;
+  decodeMode: DecodeMode;
+} {
+  try {
+    const savedText = localStorage.getItem(STORAGE_KEYS.text);
+    const savedDir = localStorage.getItem(STORAGE_KEYS.direction);
+    const savedDecode = localStorage.getItem(STORAGE_KEYS.decode);
+
+    const trimmed = savedText?.trim() ?? '';
+    const isRemovedSample = REMOVED_SAMPLE_PREFIXES.some((prefix) =>
+      trimmed.startsWith(prefix)
+    );
+
+    if (!trimmed || isRemovedSample) {
+      return {
+        text: EXAMPLES[0].text,
+        direction: 'lat2cyr',
+        decodeMode: 'romanian'
+      };
+    }
+
+    let direction: Direction = savedDir === 'cyr2lat' ? 'cyr2lat' : 'lat2cyr';
+    if (direction === 'lat2cyr' && CYRILLIC_RE.test(trimmed) && !LATIN_RE.test(trimmed)) {
+      direction = 'cyr2lat';
+    }
+
+    return {
+      text: savedText ?? EXAMPLES[0].text,
+      direction,
+      decodeMode: savedDecode === 'slavonic' ? 'slavonic' : 'romanian'
+    };
+  } catch {
+    return {
+      text: EXAMPLES[0].text,
+      direction: 'lat2cyr',
+      decodeMode: 'romanian'
+    };
+  }
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('transliterator');
 
@@ -38,23 +91,9 @@ export default function App() {
     return 'light';
   });
 
-  const [inputText, setInputText] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.text);
-      return saved !== null ? saved : EXAMPLES[0].text;
-    } catch {
-      return EXAMPLES[0].text;
-    }
-  });
-
-  const [direction, setDirection] = useState<Direction>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.direction);
-      return saved === 'cyr2lat' ? 'cyr2lat' : 'lat2cyr';
-    } catch {
-      return 'lat2cyr';
-    }
-  });
+  const [initialWorkspace] = useState(() => readInitialWorkspace());
+  const [inputText, setInputText] = useState<string>(initialWorkspace.text);
+  const [direction, setDirection] = useState<Direction>(initialWorkspace.direction);
 
   const [orthoStyle, setOrthoStyle] = useState<OrthoStyle>(() => {
     try {
@@ -66,14 +105,7 @@ export default function App() {
     }
   });
 
-  const [decodeMode, setDecodeMode] = useState<DecodeMode>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEYS.decode);
-      return saved === 'slavonic' ? 'slavonic' : 'romanian';
-    } catch {
-      return 'romanian';
-    }
-  });
+  const [decodeMode, setDecodeMode] = useState<DecodeMode>(initialWorkspace.decodeMode);
 
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);

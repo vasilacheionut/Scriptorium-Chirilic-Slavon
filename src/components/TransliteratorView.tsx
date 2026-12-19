@@ -24,7 +24,10 @@ import {
 } from '../utils/transliteration';
 import {
   BASE_KEYBOARD_CHARS,
+  CYRILLIC_KEYBOARD_MAP,
   EXAMPLES,
+  ROMANIAN_DIGRAPH_KEYS,
+  ROMANIAN_KEYBOARD_KEYS,
   SPECIAL_KEYBOARD_CHARS
 } from '../data/paleography';
 import {
@@ -104,6 +107,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
   const [hasPendingAudio, setHasPendingAudio] = useState<boolean>(false);
   const [mobileAudioOpen, setMobileAudioOpen] = useState<boolean>(false);
   const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState<boolean>(false);
+  const [keyboardLayout, setKeyboardLayout] = useState<'chirilic' | 'romana'>('chirilic');
 
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const currentAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -590,8 +594,8 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     setSelectedToken(null);
   };
 
-  const insertCharAtCursor = (ch: string) => {
-    const disp = isUpper && ch !== '҃' && ch !== '҂' ? ch.toUpperCase() : ch;
+  const insertCharAtCursor = (ch: string, exact = false) => {
+    const disp = exact || !isUpper || ch === '҃' || ch === '҂' ? ch : ch.toUpperCase();
     const el = inputRef.current;
     if (!el) {
       setInputText(inputText + disp);
@@ -1322,7 +1326,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
               Tastatură Virtuală — Caractere Chirilice Vechi și Semne Titlo
             </h3>
             <p className="text-xs sm:text-sm text-[#6b655e] dark:text-[#9c9284] mt-0.5 mb-0">
-              Apasă pe orice literă pentru a o insera la poziția cursorului în caseta din stânga.
+              Fiecare tastă afișează corespondența românească cu diacritice. Apasă pentru a insera la cursor.
             </p>
           </div>
 
@@ -1334,72 +1338,171 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
               className="sm:hidden flex-1 inline-flex items-center justify-center gap-2 px-3.5 py-2 min-h-[42px] text-sm font-medium border border-[#8b231a] dark:border-[#c94a38] rounded-lg bg-[#f9f6ef] dark:bg-[#221f1c] text-[#8b231a] dark:text-[#e26d5c] cursor-pointer whitespace-nowrap"
             >
               <Keyboard className="w-4 h-4" />
-              <span>{mobileKeyboardOpen ? 'Ascunde tastatura' : 'Arată tastatura chirilică'}</span>
+              <span>{mobileKeyboardOpen ? 'Ascunde tastatura' : 'Arată tastatura'}</span>
             </button>
+
+            <div
+              role="group"
+              aria-label="Aspect tastatură virtuală"
+              className={`${
+                mobileKeyboardOpen ? 'grid' : 'hidden'
+              } sm:inline-flex grid-cols-2 w-full sm:w-auto p-0.5 bg-[#ede7da] dark:bg-[#141210] rounded-lg border border-[#ddd6c8] dark:border-[#2e2a26] gap-0.5`}
+            >
+              <button
+                type="button"
+                onClick={() => setKeyboardLayout('chirilic')}
+                className={`px-3 py-1.5 min-h-[38px] sm:min-h-0 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  keyboardLayout === 'chirilic'
+                    ? 'bg-[#8b231a] dark:bg-[#b33929] text-[#fcfbf7]'
+                    : 'text-[#1c1917] dark:text-[#c2b9ac] hover:bg-[#e5ddcd] dark:hover:bg-[#221f1c]'
+                }`}
+              >
+                Chirilică (→ română)
+              </button>
+              <button
+                type="button"
+                onClick={() => setKeyboardLayout('romana')}
+                className={`px-3 py-1.5 min-h-[38px] sm:min-h-0 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  keyboardLayout === 'romana'
+                    ? 'bg-[#8b231a] dark:bg-[#b33929] text-[#fcfbf7]'
+                    : 'text-[#1c1917] dark:text-[#c2b9ac] hover:bg-[#e5ddcd] dark:hover:bg-[#221f1c]'
+                }`}
+              >
+                Română (A–Z + diacritice)
+              </button>
+            </div>
 
             <button
               type="button"
               onClick={() => setIsUpper((v) => !v)}
               className={`${
                 mobileKeyboardOpen ? 'inline-flex' : 'hidden'
-              } sm:inline-flex items-center justify-center px-4 py-2 min-h-[42px] sm:min-h-0 text-sm font-medium border border-[#ddd6c8] dark:border-[#38322d] rounded-lg bg-[#f9f6ef] dark:bg-[#221f1c] text-[#1c1917] dark:text-[#f2ede4] hover:border-[#8b231a] dark:hover:border-[#c94a38] cursor-pointer whitespace-nowrap shrink-0`}
+              } sm:inline-flex items-center justify-center px-3.5 py-2 min-h-[42px] sm:min-h-0 text-xs sm:text-sm font-medium border border-[#ddd6c8] dark:border-[#38322d] rounded-lg bg-[#f9f6ef] dark:bg-[#221f1c] text-[#1c1917] dark:text-[#f2ede4] hover:border-[#8b231a] dark:hover:border-[#c94a38] cursor-pointer whitespace-nowrap shrink-0`}
             >
-              {isUpper ? 'Comută la minuscule' : 'Comută la majuscule'}
+              {isUpper ? 'Minuscule' : 'Majuscule'}
             </button>
           </div>
         </div>
 
         <div className={`${mobileKeyboardOpen ? 'block' : 'hidden'} sm:block space-y-3`}>
-          <div>
-            <div className="text-xs font-medium text-[#6b655e] dark:text-[#9c9284] mb-2">
-              Litere specifice chirilicei românești, slavone și semne diacritice (Titlo ◌҃, Mii ҂)
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {SPECIAL_KEYBOARD_CHARS.map((ch) => {
-                const disp = isUpper && ch !== '҃' && ch !== '҂' ? ch.toUpperCase() : ch;
-                const label = ch === '҃' ? '◌҃' : disp;
-                return (
-                  <button
-                    key={ch}
-                    type="button"
-                    onClick={() => insertCharAtCursor(ch)}
-                    title={
-                      ch === '҃'
-                        ? 'Semn Titlo (abreviere / cifră)'
-                        : ch === '҂'
-                          ? 'Semn de mii pentru cifre chirilice'
-                          : `Inserează ${disp}`
-                    }
-                    className="min-w-[44px] h-11 sm:min-w-[40px] sm:h-10 px-2 text-lg font-medium bg-[#f9f6ef] dark:bg-[#221f1c] text-[#1c1917] dark:text-[#f2ede4] border border-[#ddd6c8] dark:border-[#38322d] rounded-lg hover:bg-[#8b231a] dark:hover:bg-[#b33929] hover:text-[#fcfbf7] hover:border-[#8b231a] dark:hover:border-[#b33929] transition-colors cursor-pointer"
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          {keyboardLayout === 'chirilic' ? (
+            <>
+              <div>
+                <div className="text-xs font-medium text-[#6b655e] dark:text-[#9c9284] mb-2">
+                  Litere specifice chirilicei românești, slavone și semne diacritice (Titlo ◌҃, Mii ҂)
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {SPECIAL_KEYBOARD_CHARS.map((ch) => {
+                    const disp = isUpper && ch !== '҃' && ch !== '҂' ? ch.toUpperCase() : ch;
+                    const label = ch === '҃' ? '◌҃' : disp;
+                    const meta = CYRILLIC_KEYBOARD_MAP[ch];
+                    return (
+                      <button
+                        key={ch}
+                        type="button"
+                        onClick={() => insertCharAtCursor(ch)}
+                        title={meta?.title ?? `Inserează ${disp}`}
+                        className="group min-w-[46px] min-h-[48px] px-2 py-1 flex flex-col items-center justify-center bg-[#f9f6ef] dark:bg-[#221f1c] text-[#1c1917] dark:text-[#f2ede4] border border-[#ddd6c8] dark:border-[#38322d] rounded-lg hover:bg-[#8b231a] dark:hover:bg-[#b33929] hover:text-[#fcfbf7] hover:border-[#8b231a] dark:hover:border-[#b33929] transition-colors cursor-pointer"
+                      >
+                        <span className="text-lg font-medium leading-none">{label}</span>
+                        <span className="text-[10px] leading-none mt-1 text-[#6b655e] dark:text-[#a89e90] group-hover:text-[#f9e8c9] whitespace-nowrap">
+                          {meta?.hint ?? ''}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-          <div className="pt-2 border-t border-[#ece6da] dark:border-[#2a2622]">
-            <div className="text-xs font-medium text-[#6b655e] dark:text-[#9c9284] mb-2">
-              Alfabet chirilic de bază
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {BASE_KEYBOARD_CHARS.map((ch) => {
-                const disp = isUpper ? ch.toUpperCase() : ch;
-                return (
-                  <button
-                    key={ch}
-                    type="button"
-                    onClick={() => insertCharAtCursor(ch)}
-                    title={`Inserează ${disp}`}
-                    className="min-w-[44px] h-11 sm:min-w-[40px] sm:h-10 px-2 text-lg font-medium bg-[#f9f6ef] dark:bg-[#221f1c] text-[#1c1917] dark:text-[#f2ede4] border border-[#ddd6c8] dark:border-[#38322d] rounded-lg hover:bg-[#8b231a] dark:hover:bg-[#b33929] hover:text-[#fcfbf7] hover:border-[#8b231a] dark:hover:border-[#b33929] transition-colors cursor-pointer"
-                  >
-                    {disp}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+              <div className="pt-2 border-t border-[#ece6da] dark:border-[#2a2622]">
+                <div className="text-xs font-medium text-[#6b655e] dark:text-[#9c9284] mb-2">
+                  Alfabet chirilic de bază (cu echivalentul românesc)
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {BASE_KEYBOARD_CHARS.map((ch) => {
+                    const disp = isUpper ? ch.toUpperCase() : ch;
+                    const meta = CYRILLIC_KEYBOARD_MAP[ch];
+                    return (
+                      <button
+                        key={ch}
+                        type="button"
+                        onClick={() => insertCharAtCursor(ch)}
+                        title={meta?.title ?? `Inserează ${disp}`}
+                        className="group min-w-[46px] min-h-[48px] px-2 py-1 flex flex-col items-center justify-center bg-[#f9f6ef] dark:bg-[#221f1c] text-[#1c1917] dark:text-[#f2ede4] border border-[#ddd6c8] dark:border-[#38322d] rounded-lg hover:bg-[#8b231a] dark:hover:bg-[#b33929] hover:text-[#fcfbf7] hover:border-[#8b231a] dark:hover:border-[#b33929] transition-colors cursor-pointer"
+                      >
+                        <span className="text-lg font-medium leading-none">{disp}</span>
+                        <span className="text-[10px] leading-none mt-1 text-[#6b655e] dark:text-[#a89e90] group-hover:text-[#f9e8c9] whitespace-nowrap">
+                          {meta?.hint ?? ''}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <div className="text-xs font-medium text-[#6b655e] dark:text-[#9c9284] mb-2">
+                  Diacritice românești și grupuri de litere (cu echivalentul chirilic)
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {ROMANIAN_DIGRAPH_KEYS.map((item) => {
+                    const disp = isUpper
+                      ? item.ch.charAt(0).toUpperCase() + item.ch.slice(1)
+                      : item.ch;
+                    return (
+                      <button
+                        key={item.ch}
+                        type="button"
+                        onClick={() => insertCharAtCursor(disp, true)}
+                        title={item.title}
+                        className={`group min-w-[48px] min-h-[48px] px-2.5 py-1 flex flex-col items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+                          item.isDiacritic
+                            ? 'bg-[#faf4e4] dark:bg-[#262015] text-[#8b231a] dark:text-[#f2c894] border-[#b99552] dark:border-[#8f6f35] hover:bg-[#8b231a] dark:hover:bg-[#b33929] hover:text-[#fcfbf7] hover:border-[#8b231a] dark:hover:border-[#b33929]'
+                            : 'bg-[#f9f6ef] dark:bg-[#221f1c] text-[#1c1917] dark:text-[#f2ede4] border-[#ddd6c8] dark:border-[#38322d] hover:bg-[#8b231a] dark:hover:bg-[#b33929] hover:text-[#fcfbf7] hover:border-[#8b231a] dark:hover:border-[#b33929]'
+                        }`}
+                      >
+                        <span className="text-base font-semibold leading-none">{disp}</span>
+                        <span className="text-[11px] leading-none mt-1 text-[#6b655e] dark:text-[#a89e90] group-hover:text-[#f9e8c9] whitespace-nowrap">
+                          {item.hint}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-[#ece6da] dark:border-[#2a2622]">
+                <div className="text-xs font-medium text-[#6b655e] dark:text-[#9c9284] mb-2">
+                  Alfabetul românesc complet (A–Z cu Ă, Â, Î, Ș, Ț → chirilică)
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {ROMANIAN_KEYBOARD_KEYS.map((item) => {
+                    const disp = isUpper ? item.ch.toUpperCase() : item.ch;
+                    return (
+                      <button
+                        key={item.ch}
+                        type="button"
+                        onClick={() => insertCharAtCursor(item.ch)}
+                        title={item.title}
+                        className={`group min-w-[46px] min-h-[48px] px-2 py-1 flex flex-col items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+                          item.isDiacritic
+                            ? 'bg-[#faf4e4] dark:bg-[#262015] text-[#8b231a] dark:text-[#f2c894] border-[#b99552] dark:border-[#8f6f35] hover:bg-[#8b231a] dark:hover:bg-[#b33929] hover:text-[#fcfbf7] hover:border-[#8b231a] dark:hover:border-[#b33929]'
+                            : 'bg-[#f9f6ef] dark:bg-[#221f1c] text-[#1c1917] dark:text-[#f2ede4] border-[#ddd6c8] dark:border-[#38322d] hover:bg-[#8b231a] dark:hover:bg-[#b33929] hover:text-[#fcfbf7] hover:border-[#8b231a] dark:hover:border-[#b33929]'
+                        }`}
+                      >
+                        <span className="text-base font-semibold leading-none">{disp}</span>
+                        <span className="text-[11px] leading-none mt-1 text-[#6b655e] dark:text-[#a89e90] group-hover:text-[#f9e8c9] whitespace-nowrap">
+                          {item.hint}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </section>
 

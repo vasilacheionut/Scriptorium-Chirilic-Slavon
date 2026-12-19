@@ -9,41 +9,46 @@ export interface ExampleDocument {
 
 export const EXAMPLES: ExampleDocument[] = [
   {
+    id: 'facerea',
+    label: 'Facerea 1:1–2',
+    sourceInfo: 'Cartea Facerii (Geneza) 1:1–2 — Biblia Sinodală (ediția BOR)',
+    direction: 'lat2cyr',
+    text: 'La început a făcut Dumnezeu cerul și pământul. Și pământul era netocmit și gol. Întuneric era deasupra adâncului și Duhul lui Dumnezeu Se purta pe deasupra apelor.'
+  },
+  {
+    id: 'psalm_22',
+    label: 'Psalmul 22:1–4',
+    sourceInfo: 'Psalmul 22 (23), versetele 1–4 — Biblia Sinodală (ediția BOR)',
+    direction: 'lat2cyr',
+    text: 'Domnul mă paște și nimic nu-mi va lipsi. La loc de pășune, acolo m-a sălășluit; la apa odihnei m-a hrănit. Sufletul meu l-a întors, povățuitu-m-a pe căile dreptății, pentru numele Lui. Că de voi și umbla în mijlocul morții, nu mă voi teme de rele; că Tu cu mine ești.'
+  },
+  {
     id: 'matei_ro',
-    label: 'Matei 4:17–18 (Română)',
+    label: 'Matei 4:17–18',
     sourceInfo: 'Evanghelia după Matei 4:17–18 — Biblia Sinodală (ediția BOR)',
     direction: 'lat2cyr',
     text: 'De atunci a început Iisus să propovăduiască și să spună: Pocăiți-vă, căci s-a apropiat împărăția cerurilor. Pe când umbla pe lângă Marea Galileii, a văzut pe doi frați, pe Simon ce se numește Petru și pe Andrei, fratele lui, care aruncau mreaja în mare, căci erau pescari.'
   },
   {
-    id: 'matei_sl',
-    label: 'Matei 4:17–18 (Slavonă)',
-    sourceInfo: 'Evanghelia după Matei 4:17–18 — slavonă bisericească (cu semne titlo și abrevieri)',
-    direction: 'cyr2lat',
-    decodeMode: 'slavonic',
-    text: 'Ѿтолѣ начатъ іи҃съ проповѣдати и глаголати: покайтесѧ, приближисѧ бо цр҃ство нб҃сное. Ходѧ же при мори галілейстѣмъ, видѣ два брата, сімона глаголемаго петра, и андреа брата єгѡ, вметающа мрежи въ море: бѣста бо рыбарѧ.'
-  },
-  {
-    id: 'neacsu',
-    label: 'Scrisoarea lui Neacșu (1521)',
-    sourceInfo: 'Câmpulung (Dlăgopole), 29–30 iunie 1521 · Anul ҂зк҃ѳ (7029)',
-    direction: 'lat2cyr',
-    text: 'Mudromu i plemenitomu, i cistitomu i bogom darovanomu jupan Hanăș Bengner ot Brașov mnogo zdravie ot Neacșul ot Dlăgopole. I pak dau știre domniiatale za lucrul turcilor, cum am auzit eu că împăratul au ieșit den Sofiia, și aimintrea nu e, și se-au dus în sus pre Dunăre.'
-  },
-  {
     id: 'tatal_nostru',
     label: 'Tatăl Nostru',
-    sourceInfo: 'Rugăciunea domnească — textul liturgic oficial (BOR)',
+    sourceInfo: 'Rugăciunea domnească (Matei 6:9–13) — textul liturgic oficial (BOR)',
     direction: 'lat2cyr',
     text: 'Tatăl nostru, Care ești în ceruri, sfințească-Se numele Tău, vie împărăția Ta, fie voia Ta, precum în cer, așa și pe pământ. Pâinea noastră cea de toate zilele dă-ne-o nouă astăzi și ne iartă nouă greșelile noastre, precum și noi iertăm greșiților noștri. Și nu ne duce pe noi în ispită, ci ne izbăvește de cel rău.'
   },
   {
-    id: 'coresi',
-    label: 'Coresi (1561)',
-    sourceInfo: 'Diaconul Coresi — Epilogul Tetraevanghelului (Brașov, 1561 · ҂зѯ҃ѳ)',
-    direction: 'cyr2lat',
-    decodeMode: 'romanian',
-    text: 'Кꙋ врѣрѣ татълꙋи ши кꙋ ажꙋторюл фіюлꙋи ши кꙋ сфѫршитꙋл дх҃ꙋлꙋи сф҃нт, ам скрис ачѣсте сфѣнте кърци де ꙟнвъцътꙋръ съ фіе попилор рꙋмѫнещи съ ꙟнцѣлѣгъ, съ ꙟнвѣце рꙋмѫніи чине-с крещини.'
+    id: 'ioan_1',
+    label: 'Ioan 1:1–5',
+    sourceInfo: 'Evanghelia după Ioan 1:1–5 — Biblia Sinodală (ediția BOR)',
+    direction: 'lat2cyr',
+    text: 'La început era Cuvântul și Cuvântul era la Dumnezeu și Dumnezeu era Cuvântul. Acesta era întru început la Dumnezeu. Toate prin El s-au făcut; și fără El nimic nu s-a făcut din ce s-a făcut. Întru El era viața și viața era lumina oamenilor. Și lumina luminează în întuneric și întunericul nu a cuprins-o.'
+  },
+  {
+    id: 'corinteni_13',
+    label: '1 Corinteni 13:4–7',
+    sourceInfo: 'Epistola întâi către Corinteni 13:4–7 — Biblia Sinodală (ediția BOR)',
+    direction: 'lat2cyr',
+    text: 'Dragostea îndelung rabdă; dragostea este binevoitoare, dragostea nu pizmuiește, nu se laudă, nu se trufește. Dragostea nu se poartă cu necuviință, nu caută ale sale, nu se aprinde de mânie, nu gândește răul. Nu se bucură de nedreptate, ci se bucură de adevăr. Toate le suferă, toate le crede, toate le nădăjduiește, toate le rabdă.'
   }
 ];
 
@@ -99,6 +104,13 @@ export const CYRILLIC_GUIDE: GuideGlyph[] = [
   { glyph: 'Ѵ ѵ', name: 'Ijița', phonetic: 'i / v', numericValue: '400', example: 'мѵр (mir)', category: 'slavon' }
 ];
 
+export interface KeyboardKeyMeta {
+  ch: string;
+  hint: string;
+  title: string;
+  isDiacritic?: boolean;
+}
+
 export const SPECIAL_KEYBOARD_CHARS = [
   'ѣ', 'ѧ', 'ѫ', 'ꙟ', 'ꙋ', 'ѹ', 'ѡ', 'ѿ', 'і', 'ъ', 'ь', 'ѕ', 'ѯ', 'ѱ', 'ѳ', 'ѵ', 'џ', 'ꙗ', 'ѥ', '҃', '҂'
 ];
@@ -106,3 +118,111 @@ export const SPECIAL_KEYBOARD_CHARS = [
 export const BASE_KEYBOARD_CHARS = [
   'а', 'б', 'в', 'г', 'д', 'е', 'є', 'ж', 'з', 'и', 'к', 'л', 'м', 'н', 'о', 'п', 'р', 'с', 'т', 'ф', 'х', 'ц', 'ч', 'ш', 'щ', 'ю', 'я'
 ];
+
+export const CYRILLIC_KEYBOARD_MAP: Record<string, { hint: string; title: string }> = {
+  'ѣ': { hint: 'ea', title: 'Iat — ea / e' },
+  'ѧ': { hint: 'ia/ea', title: 'Ius mic — ia / ea' },
+  'ѫ': { hint: 'î/â', title: 'Ius mare — î / â' },
+  'ꙟ': { hint: 'în/îm', title: 'În (românesc) — în / îm' },
+  'ꙋ': { hint: 'u', title: 'Uc (monograf) — u' },
+  'ѹ': { hint: 'u', title: 'Uc — u' },
+  'ѡ': { hint: 'o', title: 'Omega — o' },
+  'ѿ': { hint: 'ot', title: 'Ot — ot (din / de la)' },
+  'і': { hint: 'i', title: 'I zecimal — i' },
+  'ъ': { hint: 'ă', title: 'Ier mare — ă (sau mut final în slavonă)' },
+  'ь': { hint: 'mut', title: 'Ier mic — i scurt / mut' },
+  'ѕ': { hint: 'dz/z', title: 'Zelo — dz (mold.) / z' },
+  'ѯ': { hint: 'x', title: 'Csi — x (cs / ks)' },
+  'ѱ': { hint: 'ps', title: 'Psi — ps' },
+  'ѳ': { hint: 't/f', title: 'Fita — t / th / f' },
+  'ѵ': { hint: 'i/v', title: 'Ijița — i / v' },
+  'џ': { hint: 'ge/gi', title: 'Gea — ge / gi' },
+  'ꙗ': { hint: 'ia', title: 'A iotat — ia' },
+  'ѥ': { hint: 'ie', title: 'E iotat — ie' },
+  '҃': { hint: 'titlo', title: 'Semn Titlo (abreviere / cifră)' },
+  '҂': { hint: '×1000', title: 'Semn de mii pentru cifre chirilice' },
+  'а': { hint: 'a', title: 'Az — a' },
+  'б': { hint: 'b', title: 'Buche — b' },
+  'в': { hint: 'v', title: 'Vede — v' },
+  'г': { hint: 'g/gh', title: 'Glagol — g / gh (înainte de e, i)' },
+  'д': { hint: 'd', title: 'Dobro — d' },
+  'е': { hint: 'e', title: 'Est — e / ie' },
+  'є': { hint: 'e/ie', title: 'Est (variantă veche) — e / ie' },
+  'ж': { hint: 'j', title: 'Juvete — j' },
+  'з': { hint: 'z', title: 'Zemlea — z' },
+  'и': { hint: 'i', title: 'Ije — i' },
+  'к': { hint: 'c/ch', title: 'Caco — c / ch (înainte de e, i)' },
+  'л': { hint: 'l', title: 'Liude — l' },
+  'м': { hint: 'm', title: 'Mislete — m' },
+  'н': { hint: 'n', title: 'Naș — n' },
+  'о': { hint: 'o', title: 'On — o' },
+  'п': { hint: 'p', title: 'Pocoi — p' },
+  'р': { hint: 'r', title: 'Râți — r' },
+  'с': { hint: 's', title: 'Slovo — s' },
+  'т': { hint: 't', title: 'Tverdo — t' },
+  'ф': { hint: 'f', title: 'Fert — f' },
+  'х': { hint: 'h', title: 'Her — h' },
+  'ц': { hint: 'ț', title: 'Țî — ț' },
+  'ч': { hint: 'ce/ci', title: 'Cerv — ce / ci' },
+  'ш': { hint: 'ș', title: 'Șa — ș' },
+  'щ': { hint: 'șt', title: 'Ștea — șt' },
+  'ю': { hint: 'iu', title: 'Iu — iu' },
+  'я': { hint: 'ia', title: 'Ia — ia' }
+};
+
+export const ROMANIAN_KEYBOARD_KEYS: KeyboardKeyMeta[] = [
+  { ch: 'a', hint: 'а', title: 'a → а (Az)' },
+  { ch: 'ă', hint: 'ъ', title: 'ă → ъ (Ier mare)', isDiacritic: true },
+  { ch: 'â', hint: 'ѫ', title: 'â → ѫ (Ius mare)', isDiacritic: true },
+  { ch: 'b', hint: 'б', title: 'b → б (Buche)' },
+  { ch: 'c', hint: 'к/ч', title: 'c → к (c/ch) sau ч (ce/ci)' },
+  { ch: 'd', hint: 'д', title: 'd → д (Dobro)' },
+  { ch: 'e', hint: 'е', title: 'e → е (Est)' },
+  { ch: 'f', hint: 'ф', title: 'f → ф (Fert)' },
+  { ch: 'g', hint: 'г/џ', title: 'g → г (g/gh) sau џ (ge/gi)' },
+  { ch: 'h', hint: 'х', title: 'h → х (Her)' },
+  { ch: 'i', hint: 'и/і', title: 'i → и (Ije) sau і (I zecimal)' },
+  { ch: 'î', hint: 'ѫ/ꙟ', title: 'î → ѫ (Ius mare) sau ꙟ (în/îm)', isDiacritic: true },
+  { ch: 'j', hint: 'ж', title: 'j → ж (Juvete)' },
+  { ch: 'k', hint: 'к', title: 'k → к (Caco)' },
+  { ch: 'l', hint: 'л', title: 'l → л (Liude)' },
+  { ch: 'm', hint: 'м', title: 'm → м (Mislete)' },
+  { ch: 'n', hint: 'н', title: 'n → н (Naș)' },
+  { ch: 'o', hint: 'о/ѡ', title: 'o → о (On) sau ѡ (Omega)' },
+  { ch: 'p', hint: 'п', title: 'p → п (Pocoi)' },
+  { ch: 'q', hint: 'к', title: 'q → к (Caco)' },
+  { ch: 'r', hint: 'р', title: 'r → р (Râți)' },
+  { ch: 's', hint: 'с', title: 's → с (Slovo)' },
+  { ch: 'ș', hint: 'ш', title: 'ș → ш (Șa)', isDiacritic: true },
+  { ch: 't', hint: 'т', title: 't → т (Tverdo)' },
+  { ch: 'ț', hint: 'ц', title: 'ț → ц (Țî)', isDiacritic: true },
+  { ch: 'u', hint: 'ꙋ', title: 'u → ꙋ (Uc)' },
+  { ch: 'v', hint: 'в', title: 'v → в (Vede)' },
+  { ch: 'w', hint: 'в', title: 'w → в (Vede)' },
+  { ch: 'x', hint: 'ѯ', title: 'x → ѯ (Csi)' },
+  { ch: 'y', hint: 'і', title: 'y → і (I zecimal)' },
+  { ch: 'z', hint: 'з', title: 'z → з (Zemlea)' }
+];
+
+export const ROMANIAN_DIGRAPH_KEYS: KeyboardKeyMeta[] = [
+  { ch: 'ă', hint: 'ъ', title: 'ă → ъ (Ier mare)', isDiacritic: true },
+  { ch: 'â', hint: 'ѫ', title: 'â → ѫ (Ius mare)', isDiacritic: true },
+  { ch: 'î', hint: 'ѫ/ꙟ', title: 'î → ѫ / ꙟ (în/îm)', isDiacritic: true },
+  { ch: 'ș', hint: 'ш', title: 'ș → ш (Șa)', isDiacritic: true },
+  { ch: 'ț', hint: 'ц', title: 'ț → ц (Țî)', isDiacritic: true },
+  { ch: 'ea', hint: 'ѣ', title: 'ea → ѣ (Iat)' },
+  { ch: 'ia', hint: 'я', title: 'ia → я (Ia)' },
+  { ch: 'iu', hint: 'ю', title: 'iu → ю (Iu)' },
+  { ch: 'șt', hint: 'щ', title: 'șt → щ (Ștea)' },
+  { ch: 'ce', hint: 'че', title: 'ce → че' },
+  { ch: 'ci', hint: 'чи', title: 'ci → чи' },
+  { ch: 'che', hint: 'ке', title: 'che → ке' },
+  { ch: 'chi', hint: 'ки', title: 'chi → ки' },
+  { ch: 'ge', hint: 'џе', title: 'ge → џе' },
+  { ch: 'gi', hint: 'џи', title: 'gi → џи' },
+  { ch: 'ghe', hint: 'ге', title: 'ghe → ге' },
+  { ch: 'ghi', hint: 'ги', title: 'ghi → ги' },
+  { ch: 'în', hint: 'ꙟн', title: 'în → ꙟн (clasic)' },
+  { ch: 'îm', hint: 'ꙟм', title: 'îm → ꙟм (clasic)' }
+];
+

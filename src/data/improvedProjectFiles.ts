@@ -584,7 +584,13 @@ const IMPROVED_HTML = `<!DOCTYPE html>
       border-radius: var(--radius); padding: 16px 20px; margin-bottom: 18px;
     }
     .keys { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-    .key-btn { min-width: 38px; height: 38px; padding: 4px 8px; font-size: 1.1rem; font-weight: 600; }
+    .key-btn {
+      min-width: 44px; min-height: 46px; padding: 4px 7px;
+      display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      font-size: 1.05rem; font-weight: 600; line-height: 1;
+    }
+    .key-hint { font-size: 0.65rem; font-weight: 500; color: var(--muted); line-height: 1; }
+    .key-btn:hover .key-hint { color: var(--accent); }
     .toast {
       position: fixed; bottom: 20px; right: 20px; background: #1c1917; color: #fcfbf7;
       padding: 10px 16px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity 0.2s;
@@ -634,11 +640,12 @@ const IMPROVED_HTML = `<!DOCTYPE html>
       <div class="toolbar-row">
         <div class="group">
           <span class="group-label">Texte de probă:</span>
-          <button class="example-btn" data-example="matei_ro">Matei 4:17–18 (Română)</button>
-          <button class="example-btn" data-example="matei_sl">Matei 4:17–18 (Slavonă)</button>
-          <button class="example-btn" data-example="neacsu">Scrisoarea lui Neacșu (1521)</button>
+          <button class="example-btn" data-example="facerea">Facerea 1:1–2</button>
+          <button class="example-btn" data-example="psalm_22">Psalmul 22:1–4</button>
+          <button class="example-btn" data-example="matei_ro">Matei 4:17–18</button>
           <button class="example-btn" data-example="tatal_nostru">Tatăl Nostru</button>
-          <button class="example-btn" data-example="coresi">Coresi (1561)</button>
+          <button class="example-btn" data-example="ioan_1">Ioan 1:1–5</button>
+          <button class="example-btn" data-example="corinteni_13">1 Corinteni 13:4–7</button>
         </div>
       </div>
 
@@ -708,11 +715,12 @@ const IMPROVED_HTML = `<!DOCTYPE html>
   <script>
     const state = { direction: "lat2cyr", isUpper: true, hasServerTTS: false, currentAudio: null };
     const EXAMPLES = {
+      facerea: "La început a făcut Dumnezeu cerul și pământul. Și pământul era netocmit și gol. Întuneric era deasupra adâncului și Duhul lui Dumnezeu Se purta pe deasupra apelor.",
+      psalm_22: "Domnul mă paște și nimic nu-mi va lipsi. La loc de pășune, acolo m-a sălășluit; la apa odihnei m-a hrănit. Sufletul meu l-a întors, povățuitu-m-a pe căile dreptății, pentru numele Lui. Că de voi și umbla în mijlocul morții, nu mă voi teme de rele; că Tu cu mine ești.",
       matei_ro: "De atunci a început Iisus să propovăduiască și să spună: Pocăiți-vă, căci s-a apropiat împărăția cerurilor. Pe când umbla pe lângă Marea Galileii, a văzut pe doi frați, pe Simon ce se numește Petru și pe Andrei, fratele lui, care aruncau mreaja în mare, căci erau pescari.",
-      matei_sl: "Ѿтолѣ начатъ іи҃съ проповѣдати и глаголати: покайтесѧ, приближисѧ бо цр҃ство нб҃сное. Ходѧ же при мори галілейстѣмъ, видѣ два брата, сімона глаголемаго петра, и андреа брата єгѡ, вметающа мрежи въ море: бѣста бо рыбарѧ.",
-      neacsu: "Mudromu i plemenitomu, i cistitomu i bogom darovanomu jupan Hanăș Bengner ot Brașov mnogo zdravie ot Neacșul ot Dlăgopole. I pak dau știre domniiatale za lucrul turcilor, cum am auzit eu că împăratul au ieșit den Sofiia, și aimintrea nu e, și se-au dus în sus pre Dunăre.",
       tatal_nostru: "Tatăl nostru, Care ești în ceruri, sfințească-Se numele Tău, vie împărăția Ta, fie voia Ta, precum în cer, așa și pe pământ. Pâinea noastră cea de toate zilele dă-ne-o nouă astăzi și ne iartă nouă greșelile noastre, precum și noi iertăm greșiților noștri. Și nu ne duce pe noi în ispită, ci ne izbăvește de cel rău.",
-      coresi: "Кꙋ врѣрѣ татълꙋи ши кꙋ ажꙋторюл фіюлꙋи ши кꙋ сфѫршитꙋл дх҃ꙋлꙋи сф҃нт, ам скрис ачѣсте сфѣнте кърци де ꙟнвъцътꙋръ съ фіе попилор рꙋмѫнещи съ ꙟнцѣлѣгъ, съ ꙟнвѣце рꙋмѫніи чине-с крещини."
+      ioan_1: "La început era Cuvântul și Cuvântul era la Dumnezeu și Dumnezeu era Cuvântul. Acesta era întru început la Dumnezeu. Toate prin El s-au făcut; și fără El nimic nu s-a făcut din ce s-a făcut. Întru El era viața și viața era lumina oamenilor. Și lumina luminează în întuneric și întunericul nu a cuprins-o.",
+      corinteni_13: "Dragostea îndelung rabdă; dragostea este binevoitoare, dragostea nu pizmuiește, nu se laudă, nu se trufește. Dragostea nu se poartă cu necuviință, nu caută ale sale, nu se aprinde de mânie, nu gândește răul. Nu se bucură de nedreptate, ci se bucură de adevăr. Toate le suferă, toate le crede, toate le nădăjduiește, toate le rabdă."
     };
     const TITLO_DICT = {
       "исъ": "Iisus", "іисъ": "Iisus", "хсъ": "Hristos", "хрстосъ": "Hristos",
@@ -904,6 +912,13 @@ const IMPROVED_HTML = `<!DOCTYPE html>
       }
     }
 
+    const KEY_HINTS = {
+      "ѣ":"ea","ѧ":"ia/ea","ѫ":"î/â","ꙟ":"în/îm","ꙋ":"u","ѹ":"u","ѡ":"o","ѿ":"ot","і":"i","ъ":"ă","ь":"mut",
+      "ѕ":"dz/z","ѯ":"x","ѱ":"ps","ѳ":"t/f","ѵ":"i/v","џ":"ge/gi","ꙗ":"ia","҃":"titlo","҂":"×1000",
+      "а":"a","б":"b","в":"v","г":"g/gh","д":"d","е":"e","ж":"j","з":"z","и":"i","к":"c/ch","л":"l","м":"m","н":"n",
+      "о":"o","п":"p","р":"r","с":"s","т":"t","ф":"f","х":"h","ц":"ț","ч":"ce/ci","ш":"ș","щ":"șt","ю":"iu","я":"ia"
+    };
+
     function renderKeyboard() {
       const special = ["ѣ","ѧ","ѫ","ꙟ","ꙋ","ѹ","ѡ","ѿ","і","ъ","ь","ѕ","ѯ","ѱ","ѳ","ѵ","џ","ꙗ","҃","҂"];
       const base = ["а","б","в","г","д","е","ж","з","и","к","л","м","н","о","п","р","с","т","ф","х","ц","ч","ш","щ","ю","я"];
@@ -912,10 +927,20 @@ const IMPROVED_HTML = `<!DOCTYPE html>
         el.innerHTML = "";
         list.forEach(ch => {
           const disp = state.isUpper && ch !== "҃" && ch !== "҂" ? ch.toUpperCase() : ch;
+          const hint = KEY_HINTS[ch] || "";
           const b = document.createElement("button");
           b.type = "button";
           b.className = "key-btn";
-          b.textContent = ch === "҃" ? "◌҃" : disp;
+          b.title = hint ? disp + " → " + hint : disp;
+          const g = document.createElement("span");
+          g.textContent = ch === "҃" ? "◌҃" : disp;
+          b.appendChild(g);
+          if (hint) {
+            const h = document.createElement("span");
+            h.className = "key-hint";
+            h.textContent = hint;
+            b.appendChild(h);
+          }
           b.onclick = () => {
             const s = inputText.selectionStart, e = inputText.selectionEnd;
             inputText.value = inputText.value.slice(0, s) + disp + inputText.value.slice(e);
@@ -950,8 +975,8 @@ const IMPROVED_HTML = `<!DOCTYPE html>
     document.getElementById("btnToggleCase").onclick = () => { state.isUpper = !state.isUpper; renderKeyboard(); };
     document.querySelectorAll(".example-btn").forEach(b => b.onclick = () => {
       const k = b.dataset.example;
-      decodeMode.value = k === "matei_sl" ? "slavonic" : "romanian";
-      setDirection(k === "matei_sl" || k === "coresi" ? "cyr2lat" : "lat2cyr");
+      decodeMode.value = "romanian";
+      setDirection("lat2cyr");
       inputText.value = EXAMPLES[k] || "";
       updateConversion();
     });
@@ -966,8 +991,12 @@ const IMPROVED_HTML = `<!DOCTYPE html>
     checkServerTTS();
     const savedDir = localStorage.getItem("scriptorium_local_dir");
     const savedText = localStorage.getItem("scriptorium_local_text");
-    inputText.value = savedText !== null ? savedText : EXAMPLES.matei_ro;
-    setDirection(savedDir === "cyr2lat" ? "cyr2lat" : "lat2cyr");
+    const removedSamples = ["Ѿтолѣ начатъ іи҃съ проповѣдати", "Ѿтоли начатъ іи҃съ проповѣдати", "Кꙋ врѣрѣ татълꙋи", "Mudromu i plemenitomu, i cistitomu"];
+    const trimmedSaved = (savedText || "").trim();
+    const isRemoved = !trimmedSaved || removedSamples.some(p => trimmedSaved.startsWith(p));
+    inputText.value = isRemoved ? EXAMPLES.facerea : savedText;
+    const isPureCyr = !isRemoved && /[\\u0400-\\u052F]/.test(trimmedSaved) && !/[A-Za-zĂÂÎȘȚăâîșț]/.test(trimmedSaved);
+    setDirection(!isRemoved && (savedDir === "cyr2lat" || isPureCyr) ? "cyr2lat" : "lat2cyr");
   </script>
 </body>
 </html>
