@@ -12,5 +12,6 @@ Proiectul conține workflow-ul `.github/workflows/deploy.yml`, pregătit pentru 
 
 La fiecare push pe `main` (sau manual din tab-ul **Actions → Run workflow**), aplicația este compilată cu Vite și publicată automat pe GitHub Pages.
 
-https://scriptorium-chirilic-slavon.ai.studio/
+https://scriptorium-chirilic-slavon.ai.studio/  
+https://vasilacheionut.github.io/Scriptorium-Chirilic-Slavon/
 
