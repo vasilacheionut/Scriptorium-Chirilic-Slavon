@@ -106,7 +106,7 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = React.memo(
                 <div className="text-xs font-medium text-[var(--ink-muted)] mb-2">
                   Slove speciale și semne diacritice (Titlo ◌҃, Mii ҂)
                 </div>
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(46px,1fr))] sm:flex sm:flex-wrap gap-1.5">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(46px,1fr))] sm:grid-cols-[repeat(auto-fit,minmax(48px,1fr))] gap-1.5">
                   {SPECIAL_KEYBOARD_CHARS.map((ch) => {
                     const disp = isUpper && ch !== '҃' && ch !== '҂' ? ch.toUpperCase() : ch;
                     const label = ch === '҃' ? '◌҃' : disp;
@@ -117,7 +117,7 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = React.memo(
                         type="button"
                         onClick={() => onInsert(ch)}
                         title={meta?.title ?? `Inserează ${disp}`}
-                        className="group min-w-[44px] min-h-[48px] px-1.5 py-1 flex flex-col items-center justify-center bg-[var(--gold-soft)] text-[var(--ink)] border border-[var(--gold-border)]/70 rounded-lg hover:bg-[#8b231a] dark:hover:bg-[#b33929] hover:text-[#fcfbf7] hover:border-[#8b231a] dark:hover:border-[#b33929] transition-colors cursor-pointer active:scale-[0.95]"
+                        className="group min-h-[48px] px-1 py-1 flex flex-col items-center justify-center bg-[var(--gold-soft)] text-[var(--ink)] border border-[var(--gold-border)]/70 rounded-lg hover:bg-[#8b231a] dark:hover:bg-[#b33929] hover:text-[#fcfbf7] hover:border-[#8b231a] dark:hover:border-[#b33929] transition-colors cursor-pointer active:scale-[0.95]"
                       >
                         <span className="text-lg font-medium leading-none">{label}</span>
                         <span className="text-[10px] leading-none mt-1 text-[var(--ink-muted)] group-hover:text-[#f9e8c9] whitespace-nowrap">
@@ -133,7 +133,7 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = React.memo(
                 <div className="text-xs font-medium text-[var(--ink-muted)] mb-2">
                   Alfabet chirilic de bază
                 </div>
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(46px,1fr))] sm:flex sm:flex-wrap gap-1.5">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(46px,1fr))] sm:grid-cols-10 lg:grid-cols-[repeat(14,minmax(0,1fr))] gap-1.5">
                   {BASE_KEYBOARD_CHARS.map((ch) => {
                     const disp = isUpper ? ch.toUpperCase() : ch;
                     const meta = CYRILLIC_KEYBOARD_MAP[ch];
@@ -143,7 +143,7 @@ export const VirtualKeyboard: React.FC<VirtualKeyboardProps> = React.memo(
                         type="button"
                         onClick={() => onInsert(ch)}
                         title={meta?.title ?? `Inserează ${disp}`}
-                        className="group min-w-[44px] min-h-[48px] px-1.5 py-1 flex flex-col items-center justify-center bg-[var(--bg-paper-inset)] text-[var(--ink)] border border-[var(--border-hairline)] rounded-lg hover:bg-[#8b231a] dark:hover:bg-[#b33929] hover:text-[#fcfbf7] hover:border-[#8b231a] dark:hover:border-[#b33929] transition-colors cursor-pointer active:scale-[0.95]"
+                        className="group min-h-[48px] px-1 py-1 flex flex-col items-center justify-center bg-[var(--bg-paper-inset)] text-[var(--ink)] border border-[var(--border-hairline)] rounded-lg hover:bg-[#8b231a] dark:hover:bg-[#b33929] hover:text-[#fcfbf7] hover:border-[#8b231a] dark:hover:border-[#b33929] transition-colors cursor-pointer active:scale-[0.95]"
                       >
                         <span className="text-lg font-medium leading-none">{disp}</span>
                         <span className="text-[10px] leading-none mt-1 text-[var(--ink-muted)] group-hover:text-[#f9e8c9] whitespace-nowrap">

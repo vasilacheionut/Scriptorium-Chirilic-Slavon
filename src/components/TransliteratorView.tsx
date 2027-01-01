@@ -2,15 +2,14 @@ import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useSt
 import {
   ArrowLeftRight,
   Check,
-  ChevronDown,
-  ChevronUp,
+  Columns2,
   Copy,
   Download,
   Pencil,
   RefreshCw,
+  Settings2,
   SkipBack,
   SkipForward,
-  SlidersHorizontal,
   Square,
   Trash2,
   Volume2
@@ -39,7 +38,7 @@ import { copyToClipboard } from '../utils/clipboard';
 import { splitIntoSentences, TextSegment } from '../utils/sentences';
 import { VirtualKeyboard } from './VirtualKeyboard';
 import { InterlinearPanel } from './InterlinearPanel';
-import { FollowAlongPanel } from './FollowAlongPanel';
+import { ParallelVerifyPanel } from './ParallelVerifyPanel';
 
 interface TransliteratorViewProps {
   inputText: string;
@@ -86,11 +85,9 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
 }) => {
   const [outputView, setOutputView] = useState<'text' | 'follow' | 'interlinear'>('text');
   const [activeSentenceIdx, setActiveSentenceIdx] = useState<number | null>(null);
-  const [followSide, setFollowSide] = useState<'left' | 'right'>('left');
   const [selectedToken, setSelectedToken] = useState<InterlinearToken | null>(null);
   const [isUpper, setIsUpper] = useState<boolean>(true);
-  const [leftLangMode, setLeftLangMode] = useState<'ro' | 'slav'>('ro');
-  const [rightLangMode, setRightLangMode] = useState<'ro' | 'slav'>('ro');
+  const [pronunciationMode, setPronunciationMode] = useState<'ro' | 'slav'>('ro');
   const [speechRate, setSpeechRate] = useState<number>(0.95);
   const [ttsEngine, setTtsEngine] = useState<'server' | 'piper_browser' | 'system'>('piper_browser');
   const [selectedPiperBrowserVoice, setSelectedPiperBrowserVoice] =
@@ -737,7 +734,9 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     }
 
     const safeStart = Math.max(0, Math.min(startIdx, baseSegments.length - 1));
-    const langMode: 'ro' | 'slav' = side === 'left' ? leftLangMode : rightLangMode;
+    const readingCyrillic =
+      (side === 'left' && direction === 'cyr2lat') || (side === 'right' && direction === 'lat2cyr');
+    const langMode: 'ro' | 'slav' = readingCyrillic ? pronunciationMode : 'ro';
     const targetTexts = baseSegments.map((seg) => {
       const display =
         side === 'left'
@@ -750,7 +749,6 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
 
     stopAudio();
     setTtsErrorMsg(null);
-    setFollowSide(side);
     setOutputView('follow');
     setActiveSentenceIdx(safeStart);
 
@@ -1152,27 +1150,43 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
 
   const speakTextRef = useRef(speakText);
   speakTextRef.current = speakText;
-  const rightLangModeRef = useRef(rightLangMode);
-  rightLangModeRef.current = rightLangMode;
+  const pronunciationModeRef = useRef(pronunciationMode);
+  pronunciationModeRef.current = pronunciationMode;
+  const directionRef = useRef(direction);
+  directionRef.current = direction;
 
   const toggleUpper = useCallback(() => setIsUpper((v) => !v), []);
   const toggleMobileKeyboard = useCallback(() => setMobileKeyboardOpen((v) => !v), []);
   const speakRightToken = useCallback((txt: string) => {
-    void speakTextRef.current(txt, rightLangModeRef.current);
+    const lang: 'ro' | 'slav' =
+      directionRef.current === 'lat2cyr' ? pronunciationModeRef.current : 'ro';
+    void speakTextRef.current(txt, lang);
   }, []);
 
   const startFollowAlongRef = useRef(startFollowAlong);
   startFollowAlongRef.current = startFollowAlong;
 
-  const handleSelectSentence = useCallback((idx: number) => {
-    void startFollowAlongRef.current(followSide, idx);
-  }, [followSide]);
+  const preferredFollowSide: 'left' | 'right' =
+    pronunciationMode === 'slav'
+      ? direction === 'lat2cyr'
+        ? 'right'
+        : 'left'
+      : direction === 'lat2cyr'
+        ? 'left'
+        : 'right';
+
+  const handleSelectSentence = useCallback(
+    (idx: number) => {
+      void startFollowAlongRef.current(preferredFollowSide, idx);
+    },
+    [preferredFollowSide]
+  );
 
   useEffect(() => {
     if (!followSeed || consumedSeedIdRef.current === followSeed.id) return;
     consumedSeedIdRef.current = followSeed.id;
     setOutputView('follow');
-    setFollowSide('left');
+    setPronunciationMode('ro');
     setSelectedToken(null);
     setActiveSentenceIdx(0);
     setTtsErrorMsg(null);
@@ -1187,30 +1201,58 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     }
   }, [followSeed, onConsumeFollowSeed, onNotify]);
 
-  const activeVoiceSummary = useMemo(() => {
+  const unifiedVoiceValue = useMemo(() => {
     if (ttsEngine === 'server' && hasServerTTS) {
-      const found = serverVoices.find((v) => v.id === selectedServerVoice);
-      return found ? found.label.split('(')[0].trim() : selectedServerVoice;
+      return `server:${selectedServerVoice}`;
     }
     if (ttsEngine === 'piper_browser') {
-      const found = BROWSER_PIPER_VOICES.find((v) => v.id === selectedPiperBrowserVoice);
-      return found ? found.label.split('(')[0].trim() : 'Voce Browser';
+      return `piper:${selectedPiperBrowserVoice}`;
     }
-    return browserVoices[selectedBrowserVoiceIdx]?.name || 'Voce sistem';
+    return `system:${selectedBrowserVoiceIdx}`;
   }, [
     ttsEngine,
     hasServerTTS,
-    serverVoices,
     selectedServerVoice,
     selectedPiperBrowserVoice,
-    browserVoices,
     selectedBrowserVoiceIdx
   ]);
 
+  const handleUnifiedVoiceChange = useCallback((value: string) => {
+    const sep = value.indexOf(':');
+    if (sep === -1) return;
+    const prefix = value.slice(0, sep);
+    const id = value.slice(sep + 1);
+    setTtsErrorMsg(null);
+    if (prefix === 'server') {
+      setTtsEngine('server');
+      setSelectedServerVoice(id);
+    } else if (prefix === 'piper') {
+      setTtsEngine('piper_browser');
+      setSelectedPiperBrowserVoice(id);
+    } else if (prefix === 'system') {
+      setTtsEngine('system');
+      setSelectedBrowserVoiceIdx(Number(id) || 0);
+    }
+  }, []);
+
+  const showPronunciationToggle = direction === 'cyr2lat' || orthoStyle === 'slavon';
+  const leftPanelTitle =
+    direction === 'lat2cyr' ? 'Română (Alfabet Latin)' : 'Chirilică / Slavonă';
+  const rightPanelTitle =
+    direction === 'lat2cyr'
+      ? orthoStyle === 'slavon'
+        ? 'Chirilică (Stil Slavon)'
+        : orthoStyle === 'tranzitie'
+          ? 'Alfabet de Tranziție'
+          : 'Chirilică Românească'
+      : 'Transliterare în Română';
+  const SPEED_OPTIONS = [0.85, 0.95, 1.0, 1.15];
+
   return (
-    <div className="space-y-4 sm:space-y-6 min-w-0">
+    <div className="space-y-4 sm:space-y-5 min-w-0">
       {/* Compact Unified Workspace Control Deck */}
-      <section className="bg-[var(--bg-paper)] border border-[var(--border-hairline)] rounded-xl p-3.5 sm:p-5 space-y-3 sm:space-y-3.5 min-w-0">
+      <section className="bg-[var(--bg-paper)] border border-[var(--border-hairline)] rounded-xl p-3.5 sm:p-4 space-y-3 min-w-0">
+        {/* Row 1: Direction + Swap + Orthography / Decode */}
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 sm:gap-3 min-w-0">
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto min-w-0">
             <div
@@ -1283,34 +1325,142 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                 </select>
               </label>
             )}
+          </div>
+        </div>
+
+        {/* Row 2: Always-visible Unified Grouped Voice Picker + Speed + Parallel Mode Toggle */}
+        <div className="pt-2.5 border-t border-[var(--border-soft)] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 min-w-0">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 min-w-0 flex-1">
+            <label className="flex items-center gap-2 text-sm text-[var(--ink-secondary)] w-full sm:w-auto min-w-0">
+              <Volume2 className="w-4 h-4 text-[var(--accent)] shrink-0" aria-hidden="true" />
+              <span className="font-medium whitespace-nowrap text-xs sm:text-sm shrink-0">
+                Voce:
+              </span>
+              <select
+                value={unifiedVoiceValue}
+                onChange={(e) => handleUnifiedVoiceChange(e.target.value)}
+                disabled={isDownloadingVoice}
+                aria-label="Alege vocea de citire"
+                className="flex-1 sm:flex-none min-w-0 sm:min-w-[230px] max-w-full px-2.5 py-2 min-h-[42px] sm:min-h-[38px] text-sm font-medium bg-[var(--bg-paper-inset)] text-[var(--ink)] border border-[var(--border-hairline)] rounded-lg disabled:opacity-60"
+              >
+                {hasServerTTS && serverVoices.length > 0 && (
+                  <optgroup
+                    label={
+                      connectedServerBase === ''
+                        ? 'Server Neural (Rapid)'
+                        : 'Server Python PC'
+                    }
+                  >
+                    {serverVoices.map((v) => (
+                      <option key={`server:${v.id}`} value={`server:${v.id}`}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="Offline în browser (Piper)">
+                  {BROWSER_PIPER_VOICES.filter((v) => v.lang === 'ro').map((v) => {
+                    const isCached = cachedPiperVoices.includes(v.id);
+                    return (
+                      <option key={`piper:${v.id}`} value={`piper:${v.id}`}>
+                        {v.label} · {isCached ? 'Descărcată' : v.sizeHint}
+                      </option>
+                    );
+                  })}
+                </optgroup>
+                <optgroup label="Sistem / Dispozitiv">
+                  {browserVoices.length === 0 ? (
+                    <option value="system:0">Voce implicită browser</option>
+                  ) : (
+                    browserVoices.map((v, idx) => (
+                      <option key={`system:${v.name}-${idx}`} value={`system:${idx}`}>
+                        {v.name} ({v.lang})
+                      </option>
+                    ))
+                  )}
+                </optgroup>
+              </select>
+            </label>
+
+            {ttsEngine === 'piper_browser' &&
+              (!cachedPiperVoices.includes(selectedPiperBrowserVoice) || isDownloadingVoice) && (
+                <button
+                  type="button"
+                  onClick={handleDownloadSelectedPiperVoice}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[40px] sm:min-h-[38px] text-xs font-medium border border-[var(--accent-border)] rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] hover:border-[var(--accent)] cursor-pointer whitespace-nowrap shrink-0"
+                  title="Descarcă și salvează modelul vocal în browser"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{isDownloadingVoice ? 'Anulează' : 'Descarcă voce'}</span>
+                </button>
+              )}
+
+            {/* Compact Speed Presets */}
+            <div
+              role="group"
+              aria-label="Viteză citire"
+              className="inline-flex items-center p-0.5 bg-[var(--bg-paper-muted)] rounded-lg border border-[var(--border-hairline)] self-start sm:self-auto shrink-0"
+            >
+              {SPEED_OPTIONS.map((rate) => {
+                const active = Math.abs(speechRate - rate) < 0.01;
+                return (
+                  <button
+                    key={rate}
+                    type="button"
+                    onClick={() => setSpeechRate(rate)}
+                    aria-pressed={active}
+                    className={`px-2 py-1 min-h-[32px] text-xs font-mono-data rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-[var(--bg-paper)] text-[var(--accent)] font-semibold shadow-xs'
+                        : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {rate === 1 ? '1×' : `${rate.toFixed(2).replace(/0$/, '')}×`}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 w-full lg:w-auto shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setOutputView((prev) => {
+                  if (prev === 'follow') return 'text';
+                  setActiveSentenceIdx((cur) => cur ?? (inputSentences.length > 0 ? 0 : null));
+                  return 'follow';
+                });
+              }}
+              aria-pressed={outputView === 'follow'}
+              className={`flex-1 lg:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] sm:min-h-[38px] text-xs sm:text-sm font-medium border rounded-lg cursor-pointer whitespace-nowrap transition-colors ${
+                outputView === 'follow'
+                  ? 'border-[var(--accent)] bg-[#8b231a] dark:bg-[#b33929] text-[#fcfbf7]'
+                  : 'border-[var(--border-hairline)] bg-[var(--bg-paper-inset)] text-[var(--ink)] hover:border-[var(--accent)]'
+              }`}
+            >
+              <Columns2 className="w-4 h-4 shrink-0" />
+              <span>Compară pe fraze</span>
+            </button>
 
             <button
               type="button"
               onClick={() => setAudioPanelOpen((prev) => !prev)}
               aria-expanded={audioPanelOpen}
-              className={`inline-flex items-center justify-between sm:justify-center gap-2 px-3 py-2 min-h-[42px] sm:min-h-[40px] text-xs sm:text-sm font-medium border rounded-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] sm:min-h-[38px] text-xs sm:text-sm font-medium border rounded-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
                 audioPanelOpen
                   ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                   : 'border-[var(--border-hairline)] bg-[var(--bg-paper-inset)] text-[var(--ink-secondary)] hover:border-[var(--accent)] hover:text-[var(--ink)]'
               }`}
-              title="Setări voce și server audio"
+              title="Setări avansate pentru voce și server"
             >
-              <span className="inline-flex items-center gap-1.5 min-w-0">
-                <SlidersHorizontal className="w-4 h-4 shrink-0 text-[var(--accent)]" />
-                <span className="truncate max-w-[180px] sm:max-w-[150px]">
-                  {activeVoiceSummary} · {speechRate.toFixed(2)}×
-                </span>
-              </span>
-              {audioPanelOpen ? (
-                <ChevronUp className="w-4 h-4 shrink-0" />
-              ) : (
-                <ChevronDown className="w-4 h-4 shrink-0" />
-              )}
+              <Settings2 className="w-4 h-4 shrink-0" />
+              <span>Avansat</span>
             </button>
           </div>
         </div>
 
-        {/* Examples Strip */}
+        {/* Row 3: Examples Strip */}
         <div className="pt-2.5 border-t border-[var(--border-soft)] flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2.5 min-w-0">
           <span className="text-xs font-medium text-[var(--ink-muted)] whitespace-nowrap shrink-0">
             Texte de probă:
@@ -1323,10 +1473,12 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                   key={ex.id}
                   type="button"
                   onClick={() => {
+                    stopAudio();
                     setDirection(ex.direction);
                     setDecodeMode(ex.decodeMode ?? 'romanian');
                     setInputText(ex.text);
                     setSelectedToken(null);
+                    setActiveSentenceIdx(outputView === 'follow' ? 0 : null);
                     setTtsErrorMsg(null);
                   }}
                   aria-pressed={isActive}
@@ -1344,159 +1496,77 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
           </div>
         </div>
 
-        {/* Collapsible Audio & Voice Deck */}
+        {/* Collapsible Advanced Audio Settings (power-user options only) */}
         {audioPanelOpen && (
           <div className="pt-3 border-t border-[var(--border-soft)] space-y-3 min-w-0 animate-view-enter">
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 min-w-0">
-              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 text-sm text-[var(--ink-secondary)] w-full lg:w-auto min-w-0">
-                <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 w-full sm:w-auto min-w-0">
-                  <span className="font-medium whitespace-nowrap text-xs sm:text-sm">
-                    Motor vocal:
-                  </span>
-                  <select
-                    value={ttsEngine}
-                    onChange={(e) =>
-                      setTtsEngine(e.target.value as 'server' | 'piper_browser' | 'system')
-                    }
-                    className="w-full sm:w-auto min-w-0 max-w-full px-2.5 py-2 min-h-[42px] sm:min-h-[38px] text-sm bg-[var(--bg-paper-inset)] text-[var(--ink)] border border-[var(--border-hairline)] rounded-lg font-medium"
-                  >
-                    <option value="server" disabled={!hasServerTTS}>
-                      {hasServerTTS
-                        ? connectedServerBase === ''
-                          ? `Server Neural (${serverVoices.length} voci)`
-                          : `Server Python PC (${serverVoices.length} voci)`
-                        : 'Server vocal (neconectat)'}
-                    </option>
-                    <option value="piper_browser">Piper Neural (în browser)</option>
-                    <option value="system">Voce sistem / browser</option>
-                  </select>
-                </label>
+              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 text-sm text-[var(--ink-secondary)] min-w-0">
+                {showPronunciationToggle && (
+                  <label className="flex items-center gap-2">
+                    <span className="text-xs sm:text-sm font-medium whitespace-nowrap">
+                      Pronunție chirilică:
+                    </span>
+                    <select
+                      value={pronunciationMode}
+                      onChange={(e) => setPronunciationMode(e.target.value as 'ro' | 'slav')}
+                      className="px-2.5 py-1.5 min-h-[36px] text-xs sm:text-sm bg-[var(--bg-paper-inset)] text-[var(--ink)] border border-[var(--border-hairline)] rounded-lg"
+                    >
+                      <option value="ro">Română (recomandat)</option>
+                      <option value="slav">Slavă / Rusă</option>
+                    </select>
+                  </label>
+                )}
 
-                {ttsEngine === 'piper_browser' && (
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto min-w-0">
-                    <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 w-full sm:w-auto min-w-0">
-                      <span className="whitespace-nowrap text-xs sm:text-sm">Voce română:</span>
-                      <select
-                        value={selectedPiperBrowserVoice}
-                        onChange={(e) => setSelectedPiperBrowserVoice(e.target.value)}
-                        disabled={isDownloadingVoice}
-                        className="w-full sm:w-auto min-w-0 max-w-full px-2.5 py-2 min-h-[42px] sm:min-h-[38px] text-sm bg-[var(--bg-paper-inset)] text-[var(--ink)] border border-[var(--border-hairline)] rounded-lg disabled:opacity-60"
-                      >
-                        {BROWSER_PIPER_VOICES.filter((v) => v.lang === 'ro').map((v) => {
-                          const isCached = cachedPiperVoices.includes(v.id);
-                          return (
-                            <option key={v.id} value={v.id}>
-                              {v.label} · {isCached ? 'Descărcată' : v.sizeHint}
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </label>
-                    {(!cachedPiperVoices.includes(selectedPiperBrowserVoice) ||
-                      isDownloadingVoice) && (
-                      <button
-                        type="button"
-                        onClick={handleDownloadSelectedPiperVoice}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] sm:min-h-[38px] text-xs font-medium border border-[var(--accent-border)] rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] hover:border-[var(--accent)] cursor-pointer whitespace-nowrap shrink-0"
-                        title="Descarcă și salvează modelul vocal în browser"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>{isDownloadingVoice ? 'Anulează' : 'Descarcă voce'}</span>
-                      </button>
-                    )}
+                {!hasServerTTS && (
+                  <div className="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0">
+                    <input
+                      type="url"
+                      value={serverBaseUrl}
+                      onChange={(e) => setServerBaseUrl(e.target.value)}
+                      aria-label="Adresă server Python PC"
+                      placeholder="http://127.0.0.1:8000"
+                      className="w-full sm:w-48 px-2.5 py-1.5 min-h-[36px] text-xs bg-[var(--bg-paper-inset)] text-[var(--ink)] border border-[var(--border-hairline)] rounded-lg font-[var(--font-mono)]"
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const target = serverBaseUrl.trim() || 'http://127.0.0.1:8000';
+                        const ok = await checkServerTTS(target);
+                        onNotify(
+                          ok
+                            ? `Conectat la serverul Python (${target}).`
+                            : `Serverul PC nu a răspuns pe ${target}.`
+                        );
+                      }}
+                      className="px-3 py-1.5 min-h-[36px] text-xs font-medium border border-[var(--border-hairline)] rounded-lg bg-[var(--bg-paper-inset)] hover:border-[var(--accent)] text-[var(--ink)] cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Conectează PC
+                    </button>
                   </div>
                 )}
 
-                {ttsEngine === 'server' && hasServerTTS && (
-                  <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 w-full sm:w-auto min-w-0">
-                    <span className="whitespace-nowrap text-xs sm:text-sm">Voce:</span>
-                    <select
-                      value={selectedServerVoice}
-                      onChange={(e) => setSelectedServerVoice(e.target.value)}
-                      className="w-full sm:w-auto min-w-0 max-w-full px-2.5 py-2 min-h-[42px] sm:min-h-[38px] text-sm bg-[var(--bg-paper-inset)] text-[var(--ink)] border border-[var(--border-hairline)] rounded-lg"
-                    >
-                      {serverVoices.map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-
-                {ttsEngine === 'system' && (
-                  <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 w-full sm:w-auto min-w-0">
-                    <span className="whitespace-nowrap text-xs sm:text-sm">Voce:</span>
-                    <select
-                      value={selectedBrowserVoiceIdx}
-                      onChange={(e) => setSelectedBrowserVoiceIdx(Number(e.target.value))}
-                      className="w-full sm:w-auto min-w-0 max-w-full px-2.5 py-2 min-h-[42px] sm:min-h-[38px] text-sm bg-[var(--bg-paper-inset)] text-[var(--ink)] border border-[var(--border-hairline)] rounded-lg sm:max-w-[230px]"
-                    >
-                      {browserVoices.length === 0 ? (
-                        <option value={0}>Voce implicită browser</option>
-                      ) : (
-                        browserVoices.map((v, idx) => (
-                          <option key={`${v.name}-${idx}`} value={idx}>
-                            {v.name} ({v.lang})
-                          </option>
-                        ))
-                      )}
-                    </select>
-                  </label>
-                )}
-
-                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                  {!hasServerTTS && (
-                    <div className="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0">
-                      <input
-                        type="url"
-                        value={serverBaseUrl}
-                        onChange={(e) => setServerBaseUrl(e.target.value)}
-                        aria-label="Adresă server Python PC"
-                        placeholder="http://127.0.0.1:8000"
-                        className="hidden sm:block w-44 px-2.5 py-1.5 min-h-[38px] text-xs bg-[var(--bg-paper-inset)] text-[var(--ink)] border border-[var(--border-hairline)] rounded-lg font-[var(--font-mono)]"
-                      />
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const target = serverBaseUrl.trim() || 'http://127.0.0.1:8000';
-                          const ok = await checkServerTTS(target);
-                          onNotify(
-                            ok
-                              ? `Conectat la serverul Python (${target}).`
-                              : `Serverul PC nu a răspuns pe ${target}.`
-                          );
-                        }}
-                        className="flex-1 sm:flex-none px-3 py-2 min-h-[40px] sm:min-h-[38px] text-xs font-medium border border-[var(--border-hairline)] rounded-lg bg-[var(--bg-paper-inset)] hover:border-[var(--accent)] text-[var(--ink)] cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        Conectează server PC
-                      </button>
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const okLocal = await checkServerTTS();
-                      if (!okLocal && connectedServerBase) {
-                        await checkServerTTS(connectedServerBase);
-                      }
-                      loadBrowserVoices();
-                      await refreshCacheInfo();
-                      onNotify('Lista vocilor a fost reîmprospătată.');
-                    }}
-                    className="w-10 h-10 sm:w-9 sm:h-9 grid place-items-center border border-[var(--border-hairline)] rounded-lg hover:border-[var(--accent)] bg-[var(--bg-paper-inset)] cursor-pointer shrink-0"
-                    title="Reîncarcă vocile disponibile"
-                    aria-label="Reîncarcă vocile disponibile"
-                  >
-                    <RefreshCw className="w-4 h-4 text-[var(--ink-secondary)]" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const okLocal = await checkServerTTS();
+                    if (!okLocal && connectedServerBase) {
+                      await checkServerTTS(connectedServerBase);
+                    }
+                    loadBrowserVoices();
+                    await refreshCacheInfo();
+                    onNotify('Lista vocilor a fost reîmprospătată.');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] text-xs font-medium border border-[var(--border-hairline)] rounded-lg hover:border-[var(--accent)] bg-[var(--bg-paper-inset)] text-[var(--ink-secondary)] cursor-pointer shrink-0"
+                  title="Reîncarcă vocile disponibile"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Reîncarcă voci</span>
+                </button>
               </div>
 
-              <label className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 text-sm text-[var(--ink-secondary)] w-full lg:w-auto pt-1 sm:pt-0">
+              <label className="flex items-center gap-3 text-sm text-[var(--ink-secondary)] shrink-0">
                 <span className="whitespace-nowrap tabular-nums text-xs sm:text-sm">
-                  Viteză: <strong className="text-[var(--ink)]">{speechRate.toFixed(2)}×</strong>
+                  Viteză fină: <strong className="text-[var(--ink)]">{speechRate.toFixed(2)}×</strong>
                 </span>
                 <input
                   type="range"
@@ -1505,49 +1575,50 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                   step="0.05"
                   value={speechRate}
                   onChange={(e) => setSpeechRate(parseFloat(e.target.value))}
-                  className="w-full sm:w-32 h-6 accent-[#8b231a] dark:accent-[#e06c5b] cursor-pointer"
+                  className="w-32 h-6 accent-[#8b231a] dark:accent-[#e06c5b] cursor-pointer"
                 />
               </label>
             </div>
 
-            {ttsEngine === 'piper_browser' &&
-              (cacheStats.voiceCount > 0 || cacheStats.clipCount > 0 || hasNativeRoVoice) && (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)] pt-1">
-                  {(cacheStats.voiceCount > 0 || cacheStats.clipCount > 0) && (
-                    <span className="tabular-nums">
-                      Cache local: {cacheStats.voiceCount} voci · {cacheStats.clipCount} fragmente
-                      audio
-                    </span>
+            {(cacheStats.voiceCount > 0 || cacheStats.clipCount > 0 || hasNativeRoVoice) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)] pt-1">
+                {(cacheStats.voiceCount > 0 || cacheStats.clipCount > 0) ? (
+                  <span className="tabular-nums">
+                    Cache local Piper: {cacheStats.voiceCount} voci · {cacheStats.clipCount} fragmente
+                    audio
+                  </span>
+                ) : (
+                  <span />
+                )}
+                <div className="flex flex-wrap items-center gap-3">
+                  {hasNativeRoVoice && ttsEngine !== 'system' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTtsEngine('system');
+                        onNotify('Comutat la vocea nativă română a dispozitivului.');
+                      }}
+                      className="font-medium text-[var(--ink-secondary)] hover:text-[var(--accent)] underline underline-offset-2 cursor-pointer"
+                    >
+                      Vocea dispozitivului (ro-RO)
+                    </button>
                   )}
-                  <div className="flex flex-wrap items-center gap-3">
-                    {hasNativeRoVoice && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTtsEngine('system');
-                          onNotify('Comutat la vocea nativă română a dispozitivului.');
-                        }}
-                        className="font-medium text-[var(--ink-secondary)] hover:text-[var(--accent)] underline underline-offset-2 cursor-pointer"
-                      >
-                        Vocea dispozitivului (ro-RO)
-                      </button>
-                    )}
-                    {(cacheStats.voiceCount > 0 || cacheStats.clipCount > 0) && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await clearBrowserTtsCache();
-                          await refreshCacheInfo();
-                          onNotify('Cache-ul audio local a fost golit.');
-                        }}
-                        className="font-medium text-[var(--accent)] hover:underline cursor-pointer"
-                      >
-                        Golește cache
-                      </button>
-                    )}
-                  </div>
+                  {(cacheStats.voiceCount > 0 || cacheStats.clipCount > 0) && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await clearBrowserTtsCache();
+                        await refreshCacheInfo();
+                        onNotify('Cache-ul audio local a fost golit.');
+                      }}
+                      className="font-medium text-[var(--accent)] hover:underline cursor-pointer"
+                    >
+                      Golește cache
+                    </button>
+                  )}
                 </div>
-              )}
+              </div>
+            )}
           </div>
         )}
 
@@ -1649,148 +1720,237 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
         )}
       </section>
 
-      {/* Follow-Along Control Bar (visible when in Urmărire mode and text exists) */}
-      {outputView === 'follow' && inputSentences.length > 0 && (
-        <section
-          aria-label="Control urmărire frază cu frază"
-          className="bg-[var(--gold-soft)] border border-[var(--gold-border)] rounded-xl px-3.5 sm:px-5 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 animate-view-enter"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="text-xs sm:text-sm font-semibold text-[var(--accent)] tabular-nums whitespace-nowrap">
-              Fraza {(activeSentenceIdx ?? 0) + 1} / {inputSentences.length}
-            </span>
-            <div className="flex-1 sm:w-32 sm:flex-none h-1.5 bg-[var(--bg-paper)] border border-[var(--gold-border)]/40 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-[var(--accent)] transition-all duration-200"
-                style={{
-                  width: `${Math.max(4, Math.min(100, (((activeSentenceIdx ?? 0) + 1) / inputSentences.length) * 100))}%`
-                }}
-              />
-            </div>
-            <span className="hidden md:inline text-xs text-[var(--ink-muted)] truncate">
-              Atinge orice frază pentru a sări direct la ea
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                const prev = Math.max(0, (activeSentenceIdx ?? 0) - 1);
-                void startFollowAlong(followSide, prev);
-              }}
-              disabled={(activeSentenceIdx ?? 0) <= 0}
-              aria-label="Fraza anterioară"
-              title="Fraza anterioară"
-              className="w-9 h-9 grid place-items-center rounded-lg border border-[var(--gold-border)]/70 bg-[var(--bg-paper)] text-[var(--ink)] hover:border-[var(--accent)] disabled:opacity-40 cursor-pointer transition-colors"
+      {/* Aligned Parallel Sentence-by-Sentence Mode OR Dual Edit/Inspect Panels */}
+      {outputView === 'follow' ? (
+        <div className="space-y-3 animate-view-enter min-w-0">
+          {/* Single Unambiguous Playback & Comparison Bar */}
+          {inputSentences.length > 0 && (
+            <section
+              aria-label="Control lectură paralelă"
+              className="bg-[var(--bg-paper)] border border-[var(--gold-border)] rounded-xl px-3.5 sm:px-4 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5"
             >
-              <SkipBack className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (isSpeaking) {
-                  stopAudio();
-                } else {
-                  void startFollowAlong(followSide, activeSentenceIdx ?? 0);
-                }
-              }}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[36px] text-xs sm:text-sm font-medium rounded-lg bg-[#8b231a] dark:bg-[#b33929] text-[#fcfbf7] hover:bg-[#6e1a12] cursor-pointer whitespace-nowrap transition-colors"
-            >
-              {isSpeaking ? (
-                <>
-                  <Square className="w-3.5 h-3.5" />
-                  <span>Oprește</span>
-                </>
-              ) : (
-                <>
-                  <Volume2 className="w-4 h-4" />
-                  <span>Continuă</span>
-                </>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const next = Math.min(inputSentences.length - 1, (activeSentenceIdx ?? 0) + 1);
-                void startFollowAlong(followSide, next);
-              }}
-              disabled={(activeSentenceIdx ?? 0) >= inputSentences.length - 1}
-              aria-label="Fraza următoare"
-              title="Fraza următoare"
-              className="w-9 h-9 grid place-items-center rounded-lg border border-[var(--gold-border)]/70 bg-[var(--bg-paper)] text-[var(--ink)] hover:border-[var(--accent)] disabled:opacity-40 cursor-pointer transition-colors"
-            >
-              <SkipForward className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                stopAudio();
-                setOutputView('text');
-                setActiveSentenceIdx(null);
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] text-xs font-medium rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-paper)] text-[var(--ink-secondary)] hover:border-[var(--accent)] hover:text-[var(--ink)] cursor-pointer whitespace-nowrap ml-1"
-              title="Înapoi la editarea textului"
-            >
-              <Pencil className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Editează</span>
-            </button>
-          </div>
-        </section>
-      )}
-
-      {/* Dual Manuscript Panels */}
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 items-stretch min-w-0">
-        {/* Left Source Panel */}
-        <div className="bg-[var(--bg-paper)] border border-[var(--border-hairline)] focus-within:border-[var(--accent)] rounded-xl flex flex-col overflow-hidden min-w-0 transition-colors">
-          <div className="px-3.5 sm:px-4 py-2.5 sm:py-3 bg-[var(--bg-paper-muted)] border-b border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-lg sm:text-xl font-semibold text-[var(--accent)] m-0 leading-tight">
-              {direction === 'lat2cyr'
-                ? 'Română (Alfabet Latin)'
-                : 'Chirilică / Slavonă'}
-            </h2>
-            <div className="flex items-center gap-2.5 shrink-0">
-              <span className="text-xs text-[var(--ink-muted)] tabular-nums whitespace-nowrap">
-                {stats.leftWords} cuv. · {stats.leftChars} car.
-              </span>
-              <div
-                role="group"
-                aria-label="Mărime text manuscris"
-                className="inline-flex items-center border border-[var(--border-hairline)] rounded-md overflow-hidden bg-[var(--bg-paper)]"
-              >
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <button
                   type="button"
-                  onClick={() => setFontScale((s) => (s === 'lg' ? 'md' : 'sm'))}
-                  disabled={fontScale === 'sm'}
-                  title="Micșorează textul"
-                  aria-label="Micșorează textul"
-                  className="px-2.5 py-1 min-w-[32px] min-h-[32px] text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-paper-muted)] disabled:opacity-35 cursor-pointer"
+                  onClick={() => {
+                    const prev = Math.max(0, (activeSentenceIdx ?? 0) - 1);
+                    void startFollowAlong(preferredFollowSide, prev);
+                  }}
+                  disabled={(activeSentenceIdx ?? 0) <= 0}
+                  aria-label="Fraza anterioară"
+                  title="Fraza anterioară"
+                  className="w-9 h-9 grid place-items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-paper-inset)] text-[var(--ink)] hover:border-[var(--accent)] disabled:opacity-40 cursor-pointer transition-colors shrink-0"
                 >
-                  A−
+                  <SkipBack className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => setFontScale((s) => (s === 'sm' ? 'md' : 'lg'))}
-                  disabled={fontScale === 'lg'}
-                  title="Mărește textul (util pentru semne titlo)"
-                  aria-label="Mărește textul"
-                  className="px-2.5 py-1 min-w-[32px] min-h-[32px] text-xs font-medium border-l border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:bg-[var(--bg-paper-muted)] disabled:opacity-35 cursor-pointer"
+                  onClick={() => {
+                    if (isSpeaking) {
+                      stopAudio();
+                    } else {
+                      void startFollowAlong(preferredFollowSide, activeSentenceIdx ?? 0);
+                    }
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-1.5 min-h-[36px] text-xs sm:text-sm font-medium rounded-lg bg-[#8b231a] dark:bg-[#b33929] text-[#fcfbf7] hover:bg-[#6e1a12] cursor-pointer whitespace-nowrap transition-colors shrink-0"
                 >
-                  A+
+                  {isSpeaking ? (
+                    <>
+                      <Square className="w-3.5 h-3.5" />
+                      <span>Oprește</span>
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="w-4 h-4" />
+                      <span>Ascultă</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = Math.min(inputSentences.length - 1, (activeSentenceIdx ?? 0) + 1);
+                    void startFollowAlong(preferredFollowSide, next);
+                  }}
+                  disabled={(activeSentenceIdx ?? 0) >= inputSentences.length - 1}
+                  aria-label="Fraza următoare"
+                  title="Fraza următoare"
+                  className="w-9 h-9 grid place-items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-paper-inset)] text-[var(--ink)] hover:border-[var(--accent)] disabled:opacity-40 cursor-pointer transition-colors shrink-0"
+                >
+                  <SkipForward className="w-4 h-4" />
+                </button>
+
+                <span className="text-xs sm:text-sm font-semibold text-[var(--accent)] tabular-nums whitespace-nowrap ml-1">
+                  Fraza {(activeSentenceIdx ?? 0) + 1} / {inputSentences.length}
+                </span>
+                <div className="hidden sm:block w-24 h-1.5 bg-[var(--bg-paper-muted)] rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-[var(--accent)] transition-all duration-200"
+                    style={{
+                      width: `${Math.max(4, Math.min(100, (((activeSentenceIdx ?? 0) + 1) / inputSentences.length) * 100))}%`
+                    }}
+                  />
+                </div>
+                <span className="hidden xl:inline text-xs text-[var(--ink-muted)] truncate">
+                  Atinge orice rând pentru a sări direct la frază
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {showPronunciationToggle && (
+                  <div
+                    role="group"
+                    aria-label="Pronunție chirilică"
+                    className="inline-flex p-0.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-paper-muted)]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setPronunciationMode('ro')}
+                      aria-pressed={pronunciationMode === 'ro'}
+                      className={`px-2 py-1 text-xs font-medium rounded-md cursor-pointer ${
+                        pronunciationMode === 'ro'
+                          ? 'bg-[var(--bg-paper)] text-[var(--accent)] shadow-xs'
+                          : 'text-[var(--ink-muted)]'
+                      }`}
+                    >
+                      RO
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPronunciationMode('slav')}
+                      aria-pressed={pronunciationMode === 'slav'}
+                      className={`px-2 py-1 text-xs font-medium rounded-md cursor-pointer ${
+                        pronunciationMode === 'slav'
+                          ? 'bg-[var(--bg-paper)] text-[var(--accent)] shadow-xs'
+                          : 'text-[var(--ink-muted)]'
+                      }`}
+                    >
+                      Slavă
+                    </button>
+                  </div>
+                )}
+
+                <div
+                  role="group"
+                  aria-label="Mărime text manuscris"
+                  className="inline-flex items-center border border-[var(--border-hairline)] rounded-lg overflow-hidden bg-[var(--bg-paper-inset)]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setFontScale((s) => (s === 'lg' ? 'md' : 'sm'))}
+                    disabled={fontScale === 'sm'}
+                    title="Micșorează textul"
+                    aria-label="Micșorează textul"
+                    className="px-2.5 py-1 min-w-[32px] min-h-[34px] text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-paper-muted)] disabled:opacity-35 cursor-pointer"
+                  >
+                    A−
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFontScale((s) => (s === 'sm' ? 'md' : 'lg'))}
+                    disabled={fontScale === 'lg'}
+                    title="Mărește textul"
+                    aria-label="Mărește textul"
+                    className="px-2.5 py-1 min-w-[32px] min-h-[34px] text-xs font-medium border-l border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:bg-[var(--bg-paper-muted)] disabled:opacity-35 cursor-pointer"
+                  >
+                    A+
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCopy(outputText, 'Rezultatul a fost copiat.', 'right')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[36px] text-xs font-medium rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-paper-inset)] text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer whitespace-nowrap"
+                >
+                  {copiedSlot === 'right' ? (
+                    <Check className="w-3.5 h-3.5 text-[#16592c] dark:text-[#5cc47f]" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span className="hidden sm:inline">{copiedSlot === 'right' ? 'Copiat' : 'Copiază'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleExportTxt}
+                  title="Exportă .txt"
+                  aria-label="Exportă .txt"
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-paper-inset)] text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopAudio();
+                    setOutputView('text');
+                    setActiveSentenceIdx(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] text-xs font-medium rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-paper-inset)] text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer whitespace-nowrap"
+                  title="Înapoi la editarea textului"
+                >
+                  <Pencil className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  <span>Editează</span>
                 </button>
               </div>
-            </div>
-          </div>
+            </section>
+          )}
 
-          {outputView === 'follow' ? (
-            <FollowAlongPanel
-              segments={inputSentences}
-              activeIndex={activeSentenceIdx}
-              onSelectSentence={handleSelectSentence}
-              textClassName={manuscriptTextClass}
-              sideLabel="Text sursă cu urmărire frază cu frază"
-            />
-          ) : (
+          <ParallelVerifyPanel
+            leftSegments={inputSentences}
+            rightSegments={outputSentences}
+            activeIndex={activeSentenceIdx}
+            isSpeaking={isSpeaking}
+            onSelectSentence={handleSelectSentence}
+            leftTitle={leftPanelTitle}
+            rightTitle={rightPanelTitle}
+            direction={direction}
+            textClassName={manuscriptTextClass}
+          />
+        </div>
+      ) : (
+        /* Dual Manuscript Edit / Interlinear Panels */
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 items-stretch min-w-0">
+          {/* Left Source Panel */}
+          <div className="bg-[var(--bg-paper)] border border-[var(--border-hairline)] focus-within:border-[var(--accent)] rounded-xl flex flex-col overflow-hidden min-w-0 transition-colors">
+            <div className="px-3.5 sm:px-4 py-2.5 sm:py-3 bg-[var(--bg-paper-muted)] border-b border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-lg sm:text-xl font-semibold text-[var(--accent)] m-0 leading-tight">
+                {leftPanelTitle}
+              </h2>
+              <div className="flex items-center gap-2.5 shrink-0">
+                <span className="text-xs text-[var(--ink-muted)] tabular-nums whitespace-nowrap">
+                  {stats.leftWords} cuv. · {stats.leftChars} car.
+                </span>
+                <div
+                  role="group"
+                  aria-label="Mărime text manuscris"
+                  className="inline-flex items-center border border-[var(--border-hairline)] rounded-md overflow-hidden bg-[var(--bg-paper)]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setFontScale((s) => (s === 'lg' ? 'md' : 'sm'))}
+                    disabled={fontScale === 'sm'}
+                    title="Micșorează textul"
+                    aria-label="Micșorează textul"
+                    className="px-2.5 py-1 min-w-[32px] min-h-[32px] text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-paper-muted)] disabled:opacity-35 cursor-pointer"
+                  >
+                    A−
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFontScale((s) => (s === 'sm' ? 'md' : 'lg'))}
+                    disabled={fontScale === 'lg'}
+                    title="Mărește textul (util pentru semne titlo)"
+                    aria-label="Mărește textul"
+                    className="px-2.5 py-1 min-w-[32px] min-h-[32px] text-xs font-medium border-l border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:bg-[var(--bg-paper-muted)] disabled:opacity-35 cursor-pointer"
+                  >
+                    A+
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <textarea
               ref={inputRef}
               value={inputText}
@@ -1803,213 +1963,181 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
               }
               className={`w-full min-h-[210px] sm:min-h-[320px] flex-1 p-4 sm:p-5 bg-[var(--bg-paper)] text-[var(--ink)] placeholder:text-[var(--ink-muted)]/70 border-0 resize-y focus:outline-none ${manuscriptTextClass}`}
             />
-          )}
 
-          <div className="px-3.5 sm:px-4 py-2.5 bg-[var(--bg-paper-muted)]/60 border-t border-[var(--border-hairline)] flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
-              <button
-                type="button"
-                onClick={() => void startFollowAlong('left', outputView === 'follow' && activeSentenceIdx !== null ? activeSentenceIdx : 0)}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[42px] sm:min-h-[36px] text-sm font-medium border border-[var(--border-hairline)] rounded-lg bg-[var(--bg-paper)] text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-              >
-                <Volume2 className="w-4 h-4 text-[var(--accent)]" />
-                <span>Ascultă</span>
-              </button>
-              <select
-                value={leftLangMode}
-                onChange={(e) => setLeftLangMode(e.target.value as 'ro' | 'slav')}
-                aria-label="Mod pronunție casetă stânga"
-                className="min-w-0 max-w-full flex-1 sm:flex-none px-2.5 py-2 min-h-[42px] sm:min-h-[36px] text-xs sm:text-sm bg-[var(--bg-paper)] text-[var(--ink)] border border-[var(--border-hairline)] rounded-lg"
-              >
-                <option value="ro">Română</option>
-                <option value="slav">Slavă / Rusă</option>
-              </select>
-              {isSpeaking && (
+            <div className="px-3.5 sm:px-4 py-2.5 bg-[var(--bg-paper-muted)]/60 border-t border-[var(--border-hairline)] flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
                 <button
                   type="button"
-                  onClick={stopAudio}
-                  className="inline-flex items-center justify-center gap-1 px-3 py-2 min-h-[42px] sm:min-h-[36px] text-sm border border-[var(--accent)] text-[var(--accent)] rounded-lg bg-[var(--bg-paper)] cursor-pointer whitespace-nowrap shrink-0"
+                  onClick={() => void startFollowAlong('left', 0)}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[42px] sm:min-h-[36px] text-sm font-medium border border-[var(--border-hairline)] rounded-lg bg-[var(--bg-paper)] text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
                 >
-                  <Square className="w-3.5 h-3.5" />
-                  <span>Oprește</span>
+                  <Volume2 className="w-4 h-4 text-[var(--accent)]" />
+                  <span>Ascultă</span>
                 </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={() => void handleCopy(inputText, 'Textul sursă a fost copiat.', 'left')}
-                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[42px] sm:min-h-[36px] text-sm border border-[var(--border-hairline)] rounded-lg bg-[var(--bg-paper)] text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-              >
-                {copiedSlot === 'left' ? (
-                  <Check className="w-4 h-4 text-[#16592c] dark:text-[#5cc47f]" />
-                ) : (
-                  <Copy className="w-4 h-4" />
+                {isSpeaking && (
+                  <button
+                    type="button"
+                    onClick={stopAudio}
+                    className="inline-flex items-center justify-center gap-1 px-3 py-2 min-h-[42px] sm:min-h-[36px] text-sm border border-[var(--accent)] text-[var(--accent)] rounded-lg bg-[var(--bg-paper)] cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Square className="w-3.5 h-3.5" />
+                    <span>Oprește</span>
+                  </button>
                 )}
-                <span>{copiedSlot === 'left' ? 'Copiat' : 'Copiază'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  stopAudio();
-                  setInputText('');
-                  setSelectedToken(null);
-                  setActiveSentenceIdx(null);
-                  if (outputView === 'follow') setOutputView('text');
-                }}
-                className="inline-flex items-center justify-center px-3 py-2 min-w-[44px] min-h-[42px] sm:min-w-[36px] sm:min-h-[36px] text-sm border border-[var(--border-hairline)] rounded-lg bg-[var(--bg-paper)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[var(--ink-muted)] cursor-pointer shrink-0 transition-colors"
-                title="Șterge textul"
-                aria-label="Șterge textul"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        </div>
+              </div>
 
-        {/* Right Output Panel */}
-        <div className="bg-[var(--bg-paper)] border border-[var(--border-hairline)] rounded-xl flex flex-col overflow-hidden min-w-0">
-          <div className="px-3.5 sm:px-4 py-2.5 sm:py-3 bg-[var(--bg-paper-muted)] border-b border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-lg sm:text-xl font-semibold text-[var(--accent)] m-0 leading-tight">
-              {direction === 'lat2cyr'
-                ? orthoStyle === 'slavon'
-                  ? 'Chirilică (Stil Slavon)'
-                  : orthoStyle === 'tranzitie'
-                    ? 'Alfabet de Tranziție'
-                    : 'Chirilică Românească'
-                : 'Transliterare în Română'}
-            </h2>
-            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto justify-between sm:justify-end">
-              <span className="text-xs text-[var(--ink-muted)] tabular-nums whitespace-nowrap">
-                {stats.rightWords} cuv. · {stats.rightChars} car.
-              </span>
-              <div className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto p-0.5 bg-[var(--bg-paper-inset)] rounded-md border border-[var(--border-hairline)]">
+              <div className="flex items-center gap-2 w-full sm:w-auto">
                 <button
                   type="button"
-                  onClick={() => setOutputView('text')}
-                  aria-pressed={outputView === 'text'}
-                  className={`px-2 sm:px-2.5 py-1.5 sm:py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap text-center ${
-                    outputView === 'text'
-                      ? 'bg-[var(--bg-paper)] text-[var(--ink)] font-semibold shadow-xs'
-                      : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
-                  }`}
+                  onClick={() => void handleCopy(inputText, 'Textul sursă a fost copiat.', 'left')}
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[42px] sm:min-h-[36px] text-sm border border-[var(--border-hairline)] rounded-lg bg-[var(--bg-paper)] text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
                 >
-                  Text
+                  {copiedSlot === 'left' ? (
+                    <Check className="w-4 h-4 text-[#16592c] dark:text-[#5cc47f]" />
+                  ) : (
+                    <Copy className="w-4 h-4" />
+                  )}
+                  <span>{copiedSlot === 'left' ? 'Copiat' : 'Copiază'}</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setOutputView('follow')}
-                  aria-pressed={outputView === 'follow'}
-                  className={`px-2 sm:px-2.5 py-1.5 sm:py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap text-center ${
-                    outputView === 'follow'
-                      ? 'bg-[var(--bg-paper)] text-[var(--ink)] font-semibold shadow-xs'
-                      : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
-                  }`}
+                  onClick={() => {
+                    stopAudio();
+                    setInputText('');
+                    setSelectedToken(null);
+                    setActiveSentenceIdx(null);
+                  }}
+                  className="inline-flex items-center justify-center px-3 py-2 min-w-[44px] min-h-[42px] sm:min-w-[36px] sm:min-h-[36px] text-sm border border-[var(--border-hairline)] rounded-lg bg-[var(--bg-paper)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[var(--ink-muted)] cursor-pointer shrink-0 transition-colors"
+                  title="Șterge textul"
+                  aria-label="Șterge textul"
                 >
-                  Urmărire
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOutputView('interlinear')}
-                  aria-pressed={outputView === 'interlinear'}
-                  className={`px-2 sm:px-2.5 py-1.5 sm:py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap text-center ${
-                    outputView === 'interlinear'
-                      ? 'bg-[var(--bg-paper)] text-[var(--ink)] font-semibold shadow-xs'
-                      : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  Interliniar
+                  <Trash2 className="w-4 h-4" />
                 </button>
               </div>
             </div>
           </div>
 
-          {outputView === 'text' ? (
-            <textarea
-              readOnly
-              value={outputText}
-              placeholder="Rezultatul transliterării apare automat aici..."
-              className={`w-full min-h-[210px] sm:min-h-[320px] flex-1 p-4 sm:p-5 bg-[var(--bg-paper-inset)] text-[var(--ink)] placeholder:text-[var(--ink-muted)]/70 border-0 resize-y focus:outline-none ${manuscriptTextClass}`}
-            />
-          ) : outputView === 'follow' ? (
-            <FollowAlongPanel
-              segments={outputSentences}
-              activeIndex={activeSentenceIdx}
-              onSelectSentence={handleSelectSentence}
-              textClassName={manuscriptTextClass}
-              inset
-              emptyText="Rezultatul transliterării apare automat aici, sincronizat pe fraze."
-              sideLabel="Transliterare sincronizată frază cu frază"
-            />
-          ) : (
-            <InterlinearPanel
-              tokens={interlinearTokens}
-              selectedToken={selectedToken}
-              onSelectToken={setSelectedToken}
-              direction={direction}
-              onSpeakToken={speakRightToken}
-              onOpenNumeral={onOpenNumeral}
-            />
-          )}
+          {/* Right Output Panel */}
+          <div className="bg-[var(--bg-paper)] border border-[var(--border-hairline)] rounded-xl flex flex-col overflow-hidden min-w-0">
+            <div className="px-3.5 sm:px-4 py-2.5 sm:py-3 bg-[var(--bg-paper-muted)] border-b border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-lg sm:text-xl font-semibold text-[var(--accent)] m-0 leading-tight">
+                {rightPanelTitle}
+              </h2>
+              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto justify-between sm:justify-end">
+                <span className="text-xs text-[var(--ink-muted)] tabular-nums whitespace-nowrap">
+                  {stats.rightWords} cuv. · {stats.rightChars} car.
+                </span>
+                <div className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto p-0.5 bg-[var(--bg-paper-inset)] rounded-md border border-[var(--border-hairline)]">
+                  <button
+                    type="button"
+                    onClick={() => setOutputView('text')}
+                    aria-pressed={outputView === 'text'}
+                    className={`px-2 sm:px-2.5 py-1.5 sm:py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap text-center ${
+                      outputView === 'text'
+                        ? 'bg-[var(--bg-paper)] text-[var(--ink)] font-semibold shadow-xs'
+                        : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    Text
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveSentenceIdx((cur) => cur ?? (inputSentences.length > 0 ? 0 : null));
+                      setOutputView('follow');
+                    }}
+                    aria-pressed={false}
+                    className="px-2 sm:px-2.5 py-1.5 sm:py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap text-center text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                  >
+                    Urmărire
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOutputView('interlinear')}
+                    aria-pressed={outputView === 'interlinear'}
+                    className={`px-2 sm:px-2.5 py-1.5 sm:py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap text-center ${
+                      outputView === 'interlinear'
+                        ? 'bg-[var(--bg-paper)] text-[var(--ink)] font-semibold shadow-xs'
+                        : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    Interliniar
+                  </button>
+                </div>
+              </div>
+            </div>
 
-          <div className="px-3.5 sm:px-4 py-2.5 bg-[var(--bg-paper-muted)]/60 border-t border-[var(--border-hairline)] flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
-              <button
-                type="button"
-                onClick={() => void startFollowAlong('right', outputView === 'follow' && activeSentenceIdx !== null ? activeSentenceIdx : 0)}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[42px] sm:min-h-[36px] text-sm font-medium border border-[var(--border-hairline)] rounded-lg bg-[var(--bg-paper)] text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-              >
-                <Volume2 className="w-4 h-4 text-[var(--accent)]" />
-                <span>Ascultă</span>
-              </button>
-              <select
-                value={rightLangMode}
-                onChange={(e) => setRightLangMode(e.target.value as 'ro' | 'slav')}
-                aria-label="Mod pronunție casetă dreapta"
-                className="min-w-0 max-w-full flex-1 sm:flex-none px-2.5 py-2 min-h-[42px] sm:min-h-[36px] text-xs sm:text-sm bg-[var(--bg-paper)] text-[var(--ink)] border border-[var(--border-hairline)] rounded-lg"
-              >
-                <option value="ro">Română</option>
-                <option value="slav">Slavă / Rusă</option>
-              </select>
-              {isSpeaking && (
+            {outputView === 'text' ? (
+              <textarea
+                readOnly
+                value={outputText}
+                placeholder="Rezultatul transliterării apare automat aici..."
+                className={`w-full min-h-[210px] sm:min-h-[320px] flex-1 p-4 sm:p-5 bg-[var(--bg-paper-inset)] text-[var(--ink)] placeholder:text-[var(--ink-muted)]/70 border-0 resize-y focus:outline-none ${manuscriptTextClass}`}
+              />
+            ) : (
+              <InterlinearPanel
+                tokens={interlinearTokens}
+                selectedToken={selectedToken}
+                onSelectToken={setSelectedToken}
+                direction={direction}
+                onSpeakToken={speakRightToken}
+                onOpenNumeral={onOpenNumeral}
+              />
+            )}
+
+            <div className="px-3.5 sm:px-4 py-2.5 bg-[var(--bg-paper-muted)]/60 border-t border-[var(--border-hairline)] flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
+                {direction === 'cyr2lat' ? (
+                  <button
+                    type="button"
+                    onClick={() => void startFollowAlong('right', 0)}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[42px] sm:min-h-[36px] text-sm font-medium border border-[var(--border-hairline)] rounded-lg bg-[var(--bg-paper)] text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    <Volume2 className="w-4 h-4 text-[var(--accent)]" />
+                    <span>Ascultă</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveSentenceIdx((cur) => cur ?? (inputSentences.length > 0 ? 0 : null));
+                      setOutputView('follow');
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[42px] sm:min-h-[36px] text-sm font-medium border border-[var(--border-hairline)] rounded-lg bg-[var(--bg-paper)] text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    <Columns2 className="w-4 h-4 text-[var(--accent)]" />
+                    <span>Compară pe fraze</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
                 <button
                   type="button"
-                  onClick={stopAudio}
-                  className="inline-flex items-center justify-center gap-1 px-3 py-2 min-h-[42px] sm:min-h-[36px] text-sm border border-[var(--accent)] text-[var(--accent)] rounded-lg bg-[var(--bg-paper)] cursor-pointer whitespace-nowrap shrink-0"
+                  onClick={handleExportTxt}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[42px] sm:min-h-[36px] text-sm border border-[var(--border-hairline)] rounded-lg bg-[var(--bg-paper)] text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                  title="Descarcă textul și rezultatul în format .txt"
                 >
-                  <Square className="w-3.5 h-3.5" />
-                  <span>Oprește</span>
+                  <Download className="w-4 h-4" />
+                  <span>Exportă .txt</span>
                 </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={handleExportTxt}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[42px] sm:min-h-[36px] text-sm border border-[var(--border-hairline)] rounded-lg bg-[var(--bg-paper)] text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-                title="Descarcă textul și rezultatul în format .txt"
-              >
-                <Download className="w-4 h-4" />
-                <span>Exportă .txt</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleCopy(outputText, 'Rezultatul a fost copiat.', 'right')}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[42px] sm:min-h-[36px] text-sm font-medium bg-[#8b231a] dark:bg-[#b33929] text-[#fcfbf7] rounded-lg hover:bg-[#6e1a12] dark:hover:bg-[#9c2f21] cursor-pointer whitespace-nowrap shrink-0 transition-colors active:scale-[0.98]"
-              >
-                {copiedSlot === 'right' ? (
-                  <Check className="w-4 h-4" />
-                ) : (
-                  <Copy className="w-4 h-4" />
-                )}
-                <span>{copiedSlot === 'right' ? 'Copiat' : 'Copiază'}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopy(outputText, 'Rezultatul a fost copiat.', 'right')}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[42px] sm:min-h-[36px] text-sm font-medium bg-[#8b231a] dark:bg-[#b33929] text-[#fcfbf7] rounded-lg hover:bg-[#6e1a12] dark:hover:bg-[#9c2f21] cursor-pointer whitespace-nowrap shrink-0 transition-colors active:scale-[0.98]"
+                >
+                  {copiedSlot === 'right' ? (
+                    <Check className="w-4 h-4" />
+                  ) : (
+                    <Copy className="w-4 h-4" />
+                  )}
+                  <span>{copiedSlot === 'right' ? 'Copiat' : 'Copiază'}</span>
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* Memoized Virtual Old Cyrillic Keyboard */}
       <VirtualKeyboard
