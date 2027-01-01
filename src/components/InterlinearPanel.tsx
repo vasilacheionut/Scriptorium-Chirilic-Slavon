@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Calculator, Volume2 } from 'lucide-react';
 import { Direction, InterlinearToken } from '../utils/transliteration';
 
@@ -11,9 +11,11 @@ interface InterlinearPanelProps {
   onOpenNumeral?: (cyrillic: string) => void;
 }
 
+const PUNCT_STRIP_RE = /[.,;:!?«»„”"'()[\]—–…‘’]/g;
+
 export const InterlinearPanel: React.FC<InterlinearPanelProps> = React.memo(
   ({ tokens, selectedToken, onSelectToken, direction, onSpeakToken, onOpenNumeral }) => {
-    const wordTokens = tokens.filter((t) => t.isWord);
+    const wordTokens = useMemo(() => tokens.filter((t) => t.isWord), [tokens]);
 
     return (
       <div className="min-h-[210px] sm:min-h-[320px] flex-1 p-3.5 sm:p-5 bg-[var(--bg-paper-inset)] overflow-y-auto max-h-[420px] sm:max-h-[460px] flex flex-col justify-between gap-4">
@@ -91,11 +93,11 @@ export const InterlinearPanel: React.FC<InterlinearPanelProps> = React.memo(
                 onOpenNumeral && (
                   <button
                     type="button"
-                    onClick={() =>
-                      onOpenNumeral(
-                        direction === 'lat2cyr' ? selectedToken.target : selectedToken.source
-                      )
-                    }
+                    onClick={() => {
+                      const raw =
+                        direction === 'lat2cyr' ? selectedToken.target : selectedToken.source;
+                      onOpenNumeral(raw.replace(PUNCT_STRIP_RE, ''));
+                    }}
                     className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[38px] text-xs font-medium border border-[var(--gold-border)] rounded-lg bg-[var(--gold-soft)] text-[var(--accent)] hover:border-[var(--accent)] cursor-pointer whitespace-nowrap"
                   >
                     <Calculator className="w-3.5 h-3.5" />

@@ -246,8 +246,10 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
           return false;
         }
       }
+      const statusAbort = new AbortController();
+      const timeoutId = window.setTimeout(() => statusAbort.abort(), 4000);
       try {
-        const resp = await fetch(`${base}/api/tts-status`);
+        const resp = await fetch(`${base}/api/tts-status`, { signal: statusAbort.signal });
         const contentType = resp.headers.get('content-type') || '';
         if (!resp.ok || !contentType.includes('application/json')) {
           setHasServerTTS(false);
@@ -286,6 +288,8 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
         setHasServerTTS(false);
         setConnectedServerBase(null);
         return false;
+      } finally {
+        window.clearTimeout(timeoutId);
       }
     },
     [onNotify]
@@ -328,10 +332,23 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     loadBrowserVoices();
     void refreshCacheInfo();
     void checkServerTTS();
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.onvoiceschanged = loadBrowserVoices;
+    const synth =
+      typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null;
+    if (synth) {
+      if (typeof synth.addEventListener === 'function') {
+        synth.addEventListener('voiceschanged', loadBrowserVoices);
+      } else {
+        synth.onvoiceschanged = loadBrowserVoices;
+      }
     }
     return () => {
+      if (synth) {
+        if (typeof synth.removeEventListener === 'function') {
+          synth.removeEventListener('voiceschanged', loadBrowserVoices);
+        } else if (synth.onvoiceschanged === loadBrowserVoices) {
+          synth.onvoiceschanged = null;
+        }
+      }
       stopAudio();
     };
   }, [checkServerTTS, loadBrowserVoices, refreshCacheInfo, stopAudio]);
@@ -662,7 +679,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     a.href = url;
     a.download = 'scriptorium-transliterare.txt';
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     onNotify('Fișierul text a fost descărcat.');
   };
 
@@ -676,6 +693,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     }
     setDirection(nextDir);
     setSelectedToken(null);
+    setTtsErrorMsg(null);
   };
 
   const swapRef = useRef(handleSwap);
@@ -744,13 +762,16 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     });
   }, [setInputText]);
 
+  const speakTextRef = useRef(speakText);
+  speakTextRef.current = speakText;
+  const rightLangModeRef = useRef(rightLangMode);
+  rightLangModeRef.current = rightLangMode;
+
   const toggleUpper = useCallback(() => setIsUpper((v) => !v), []);
   const toggleMobileKeyboard = useCallback(() => setMobileKeyboardOpen((v) => !v), []);
-  const speakRightToken = useCallback(
-    (txt: string) => void speakText(txt, rightLangMode),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rightLangMode, ttsEngine, hasServerTTS, selectedServerVoice, selectedPiperBrowserVoice, speechRate, decodeMode]
-  );
+  const speakRightToken = useCallback((txt: string) => {
+    void speakTextRef.current(txt, rightLangModeRef.current);
+  }, []);
 
   const activeVoiceSummary = useMemo(() => {
     if (ttsEngine === 'server' && hasServerTTS) {
@@ -892,6 +913,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                     setDecodeMode(ex.decodeMode ?? 'romanian');
                     setInputText(ex.text);
                     setSelectedToken(null);
+                    setTtsErrorMsg(null);
                   }}
                   aria-pressed={isActive}
                   title={ex.sourceInfo}
@@ -1238,7 +1260,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                   disabled={fontScale === 'sm'}
                   title="Micșorează textul"
                   aria-label="Micșorează textul"
-                  className="px-2 py-1 min-h-[28px] text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-paper-muted)] disabled:opacity-35 cursor-pointer"
+                  className="px-2.5 py-1 min-w-[32px] min-h-[32px] text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-paper-muted)] disabled:opacity-35 cursor-pointer"
                 >
                   A−
                 </button>
@@ -1248,7 +1270,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                   disabled={fontScale === 'lg'}
                   title="Mărește textul (util pentru semne titlo)"
                   aria-label="Mărește textul"
-                  className="px-2 py-1 min-h-[28px] text-xs font-medium border-l border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:bg-[var(--bg-paper-muted)] disabled:opacity-35 cursor-pointer"
+                  className="px-2.5 py-1 min-w-[32px] min-h-[32px] text-xs font-medium border-l border-[var(--border-hairline)] text-[var(--ink-secondary)] hover:bg-[var(--bg-paper-muted)] disabled:opacity-35 cursor-pointer"
                 >
                   A+
                 </button>

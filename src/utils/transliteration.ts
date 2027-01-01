@@ -191,6 +191,16 @@ export function cyrillicToLatin(text: string, mode: DecodeMode = 'romanian'): st
     const hit = TITLO_MAP.get(stripped);
     if (hit && hasTitlo) {
       const found = hit.meaningRo;
+      const lettersOnly = word.replace(COMBINING_SLAVONIC_MARKS, '');
+      const hasCasedLetters = lettersOnly !== lettersOnly.toLowerCase();
+      const isAllUpperWord =
+        hasCasedLetters &&
+        lettersOnly.length > 1 &&
+        lettersOnly === lettersOnly.toUpperCase() &&
+        !found.includes(' ');
+      if (isAllUpperWord) {
+        return found.toUpperCase();
+      }
       return word[0] === word[0].toUpperCase() && word[0] !== word[0].toLowerCase()
         ? found.charAt(0).toUpperCase() + found.slice(1)
         : found;
@@ -201,7 +211,7 @@ export function cyrillicToLatin(text: string, mode: DecodeMode = 'romanian'): st
   // 2. Remove final silent hard sign (ъ) in Church Slavonic mode only;
   // in Romanian Cyrillic, final ъ normally represents the vowel ă (e.g. съ → să, апъ → apă).
   if (mode === 'slavonic') {
-    res = res.replace(/([бвгджѕзклмнпрстфхцчшщџ])ъ(?=\s|$|[.,;:!?«»„”"'])/gi, '$1');
+    res = res.replace(/([бвгджѕзклмнпрстфхцчшщџ])ъ(?=\s|$|[.,;:!?«»„”"'‘’—–…()[\]])/gi, '$1');
   }
 
   // 3. Digraphs and contextual rules (preserve ALL-CAPS when surrounded by uppercase Cyrillic)
@@ -328,11 +338,11 @@ export function analyzeInterlinear(
     });
 }
 
-// Cyrillic Numerals (Cifre Chirilice)
-const CYRILLIC_NUMERIC_VALUES: Record<string, number> = {
+// Cyrillic Numerals (Cifre Chirilice) — single source of truth shared with NumeralsView
+export const CYRILLIC_NUMERIC_VALUES: Record<string, number> = {
   'а': 1, 'в': 2, 'г': 3, 'д': 4, 'е': 5, 'є': 5, 'ѕ': 6, 'з': 7, 'и': 8, 'ѳ': 9,
-  'і': 10, 'к': 20, 'л': 30, 'м': 40, 'н': 50, 'ѯ': 60, 'о': 70, 'п': 80, 'ч': 90,
-  'р': 100, 'с': 200, 'т': 300, 'у': 400, 'ꙋ': 400, 'ѹ': 400, 'ф': 500, 'х': 600,
+  'і': 10, 'ї': 10, 'к': 20, 'л': 30, 'м': 40, 'н': 50, 'ѯ': 60, 'о': 70, 'п': 80, 'ч': 90,
+  'р': 100, 'с': 200, 'т': 300, 'у': 400, 'ꙋ': 400, 'ѹ': 400, 'ѵ': 400, 'ф': 500, 'х': 600,
   'ѱ': 700, 'ѡ': 800, 'ѿ': 800, 'ц': 900
 };
 
@@ -350,6 +360,10 @@ export function cyrillicToNumber(raw: string): number | null {
 
   for (const ch of cleaned) {
     if (ch === '҂') {
+      // Reject consecutive thousands signs (e.g. "҂҂а")
+      if (multiplier !== 1) {
+        return null;
+      }
       multiplier = 1000;
       continue;
     }
@@ -360,6 +374,11 @@ export function cyrillicToNumber(raw: string): number | null {
     total += val * multiplier;
     multiplier = 1;
     matchedDigits += 1;
+  }
+
+  // Reject trailing dangling thousands sign (e.g. "҂а҂")
+  if (multiplier !== 1) {
+    return null;
   }
 
   return matchedDigits > 0 ? total : null;

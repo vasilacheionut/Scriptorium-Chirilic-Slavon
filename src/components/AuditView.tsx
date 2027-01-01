@@ -13,10 +13,13 @@ export const AuditView: React.FC<AuditViewProps> = React.memo(({ onNotify }) => 
   );
   const [copiedFile, setCopiedFile] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+  const downloadTimersRef = useRef<number[]>([]);
 
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+      downloadTimersRef.current.forEach((id) => window.clearTimeout(id));
+      downloadTimersRef.current = [];
     };
   }, []);
 
@@ -40,7 +43,7 @@ export const AuditView: React.FC<AuditViewProps> = React.memo(({ onNotify }) => 
     a.href = url;
     a.download = filename;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     onNotify(`Fișierul ${filename} a fost descărcat.`);
   };
 
@@ -57,11 +60,12 @@ export const AuditView: React.FC<AuditViewProps> = React.memo(({ onNotify }) => 
   };
 
   const downloadAllIndividually = () => {
-    IMPROVED_PROJECT_FILES.forEach((f, idx) => {
+    downloadTimersRef.current.forEach((id) => window.clearTimeout(id));
+    downloadTimersRef.current = IMPROVED_PROJECT_FILES.map((f, idx) =>
       window.setTimeout(() => {
         downloadFile(f.filename, f.content);
-      }, idx * 180);
-    });
+      }, idx * 180)
+    );
   };
 
   return (

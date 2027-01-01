@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Delete } from 'lucide-react';
-import { cyrillicToNumber, numberToCyrillic } from '../utils/transliteration';
+import {
+  CYRILLIC_NUMERIC_VALUES,
+  cyrillicToNumber,
+  numberToCyrillic
+} from '../utils/transliteration';
 import { copyToClipboard } from '../utils/clipboard';
 
 interface NumeralsViewProps {
@@ -50,41 +54,6 @@ const NUMERAL_KEYS = [
   { ch: '҃', hint: 'titlo', isSign: true }
 ];
 
-const GLYPH_VALUES: Record<string, number> = {
-  а: 1,
-  в: 2,
-  г: 3,
-  д: 4,
-  е: 5,
-  ѕ: 6,
-  з: 7,
-  и: 8,
-  ѳ: 9,
-  і: 10,
-  ї: 10,
-  к: 20,
-  л: 30,
-  м: 40,
-  н: 50,
-  ѯ: 60,
-  о: 70,
-  п: 80,
-  ч: 90,
-  р: 100,
-  с: 200,
-  т: 300,
-  ꙋ: 400,
-  ѹ: 400,
-  у: 400,
-  ѵ: 400,
-  ф: 500,
-  х: 600,
-  ѱ: 700,
-  ѡ: 800,
-  ѿ: 800,
-  ц: 900
-};
-
 function getNumeralBreakdown(raw: string): Array<{ token: string; value: number }> {
   const cleaned = raw.replace(/[\u0483\u0487\s]/g, '').toLowerCase();
   const parts: Array<{ token: string; value: number }> = [];
@@ -95,7 +64,7 @@ function getNumeralBreakdown(raw: string): Array<{ token: string; value: number 
       thousandsPending = true;
       continue;
     }
-    const baseVal = GLYPH_VALUES[ch];
+    const baseVal = CYRILLIC_NUMERIC_VALUES[ch];
     if (!baseVal) {
       thousandsPending = false;
       continue;

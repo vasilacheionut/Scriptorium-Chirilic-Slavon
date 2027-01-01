@@ -1,5 +1,5 @@
-import React, { useDeferredValue, useMemo, useState } from 'react';
-import { Calculator, Copy, ExternalLink, Search, X } from 'lucide-react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { Calculator, Check, Copy, ExternalLink, Search, X } from 'lucide-react';
 import {
   ARCHIVAL_MANUSCRIPTS,
   ARCHIVAL_SOURCES,
@@ -19,6 +19,14 @@ export const GuideView: React.FC<GuideViewProps> = React.memo(({ onNotify, onOpe
   const deferredQuery = useDeferredValue(query);
   const [category, setCategory] = useState<'toate' | 'baza' | 'romanesc' | 'slavon'>('toate');
   const [section, setSection] = useState<'litere' | 'titlo' | 'materiale'>('litere');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const filteredGlyphs = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
@@ -81,8 +89,13 @@ export const GuideView: React.FC<GuideViewProps> = React.memo(({ onNotify, onOpe
         ? filteredTitlo.length
         : filteredManuscripts.length + filteredSources.length;
 
-  const handleQuickCopy = async (val: string) => {
+  const handleQuickCopy = async (val: string, key: string) => {
     const ok = await copyToClipboard(val);
+    if (ok) {
+      setCopiedKey(key);
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedKey(null), 1600);
+    }
     onNotify?.(ok ? `Copiat: ${val}` : 'Nu s-a putut copia automat.');
   };
 
@@ -238,11 +251,17 @@ export const GuideView: React.FC<GuideViewProps> = React.memo(({ onNotify, onOpe
                   </div>
                   <button
                     type="button"
-                    onClick={() => handleQuickCopy(g.glyph.split(' ')[1] || g.glyph[0])}
+                    onClick={() =>
+                      void handleQuickCopy(g.glyph.split(' ')[1] || g.glyph[0], `g-m-${g.glyph}`)
+                    }
                     aria-label={`Copiază litera ${g.name}`}
                     className="w-10 h-10 grid place-items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-paper-inset)] text-[var(--ink-muted)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer shrink-0"
                   >
-                    <Copy className="w-4 h-4" />
+                    {copiedKey === `g-m-${g.glyph}` ? (
+                      <Check className="w-4 h-4 text-[#16592c] dark:text-[#5cc47f]" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
                   </button>
                 </article>
               ))}
@@ -286,12 +305,21 @@ export const GuideView: React.FC<GuideViewProps> = React.memo(({ onNotify, onOpe
                       <td className="py-3 px-4 text-right">
                         <button
                           type="button"
-                          onClick={() => handleQuickCopy(g.glyph.split(' ')[1] || g.glyph[0])}
+                          onClick={() =>
+                            void handleQuickCopy(
+                              g.glyph.split(' ')[1] || g.glyph[0],
+                              `g-d-${g.glyph}`
+                            )
+                          }
                           title={`Copiază litera ${g.name}`}
                           aria-label={`Copiază litera ${g.name}`}
                           className="w-8 h-8 inline-grid place-items-center rounded-md border border-transparent group-hover:border-[var(--border-hairline)] text-[var(--ink-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] cursor-pointer transition-colors"
                         >
-                          <Copy className="w-3.5 h-3.5" />
+                          {copiedKey === `g-d-${g.glyph}` ? (
+                            <Check className="w-3.5 h-3.5 text-[#16592c] dark:text-[#5cc47f]" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
                         </button>
                       </td>
                     </tr>
@@ -320,11 +348,15 @@ export const GuideView: React.FC<GuideViewProps> = React.memo(({ onNotify, onOpe
                   </div>
                   <button
                     type="button"
-                    onClick={() => handleQuickCopy(t.cyrillic)}
+                    onClick={() => void handleQuickCopy(t.cyrillic, `t-m-${t.key}`)}
                     aria-label={`Copiază abrevierea ${t.meaningRo}`}
                     className="w-10 h-10 grid place-items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-paper-inset)] text-[var(--ink-muted)] hover:border-[var(--accent)] hover:text-[var(--accent)] cursor-pointer shrink-0"
                   >
-                    <Copy className="w-4 h-4" />
+                    {copiedKey === `t-m-${t.key}` ? (
+                      <Check className="w-4 h-4 text-[#16592c] dark:text-[#5cc47f]" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
                   </button>
                 </article>
               ))}
@@ -362,12 +394,16 @@ export const GuideView: React.FC<GuideViewProps> = React.memo(({ onNotify, onOpe
                       <td className="py-3 px-4 text-right">
                         <button
                           type="button"
-                          onClick={() => handleQuickCopy(t.cyrillic)}
+                          onClick={() => void handleQuickCopy(t.cyrillic, `t-d-${t.key}`)}
                           title={`Copiază ${t.cyrillic}`}
                           aria-label={`Copiază ${t.cyrillic}`}
                           className="w-8 h-8 inline-grid place-items-center rounded-md border border-transparent group-hover:border-[var(--border-hairline)] text-[var(--ink-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] cursor-pointer transition-colors"
                         >
-                          <Copy className="w-3.5 h-3.5" />
+                          {copiedKey === `t-d-${t.key}` ? (
+                            <Check className="w-3.5 h-3.5 text-[#16592c] dark:text-[#5cc47f]" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
                         </button>
                       </td>
                     </tr>
