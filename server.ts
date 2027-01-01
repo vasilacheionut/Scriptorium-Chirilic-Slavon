@@ -17,7 +17,7 @@ interface ServerVoiceDef {
   lang: 'ro' | 'slav';
 }
 
-const GEMINI_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
+const GEMINI_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY?.trim() || '';
 const audioAi = GEMINI_API_KEY
   ? new GoogleGenAI({
@@ -76,28 +76,28 @@ const GEMINI_VOICES: Record<string, ServerVoiceDef> = {
   gemini_kore: {
     id: 'gemini_kore',
     name: 'Kore',
-    label: 'Kore (Gemini 2.5 TTS — Feminin, clar)',
+    label: 'Kore (Gemini TTS — Feminin, clar)',
     engine: 'gemini',
     lang: 'ro',
   },
   gemini_zephyr: {
     id: 'gemini_zephyr',
     name: 'Zephyr',
-    label: 'Zephyr (Gemini 2.5 TTS — Feminin, cald)',
+    label: 'Zephyr (Gemini TTS — Feminin, cald)',
     engine: 'gemini',
     lang: 'ro',
   },
   gemini_charon: {
     id: 'gemini_charon',
     name: 'Charon',
-    label: 'Charon (Gemini 2.5 TTS — Masculin, narativ)',
+    label: 'Charon (Gemini TTS — Masculin, narativ)',
     engine: 'gemini',
     lang: 'ro',
   },
   gemini_fenrir: {
     id: 'gemini_fenrir',
     name: 'Fenrir',
-    label: 'Fenrir (Gemini 2.5 TTS — Masculin, profund)',
+    label: 'Fenrir (Gemini TTS — Masculin, profund)',
     engine: 'gemini',
     lang: 'ro',
   },
@@ -298,6 +298,24 @@ function wrapPcmAsWav(pcm: Buffer, sampleRate = 24000, channels = 1, bitsPerSamp
   return Buffer.concat([header, pcm]);
 }
 
+function extractWavPcm(buf: Buffer): { pcm: Buffer; sampleRate: number } {
+  let offset = 12;
+  let sampleRate = 24000;
+  while (offset + 8 <= buf.length) {
+    const chunkId = buf.subarray(offset, offset + 4).toString('ascii');
+    const chunkSize = buf.readUInt32LE(offset + 4);
+    const dataStart = offset + 8;
+    if (chunkId === 'fmt ' && chunkSize >= 16 && dataStart + 12 <= buf.length) {
+      const parsedRate = buf.readUInt32LE(dataStart + 4);
+      if (parsedRate >= 8000 && parsedRate <= 48000) sampleRate = parsedRate;
+    } else if (chunkId === 'data') {
+      return { pcm: buf.subarray(dataStart, Math.min(buf.length, dataStart + chunkSize)), sampleRate };
+    }
+    offset = dataStart + chunkSize + (chunkSize % 2);
+  }
+  return { pcm: buf.subarray(44), sampleRate };
+}
+
 async function synthesizeGeminiWav(text: string, voice: ServerVoiceDef): Promise<Buffer> {
   if (!audioAi) {
     throw new Error('Gemini API key not configured');
@@ -305,38 +323,46 @@ async function synthesizeGeminiWav(text: string, voice: ServerVoiceDef): Promise
   const chunks = splitSpeechChunks(text, MAX_CHUNK_LENGTH);
   const pcmParts: Buffer[] = [];
   let sampleRate = 24000;
+  const language = voice.lang === 'slav' ? 'ru-RU' : 'ro-RO';
 
   for (const chunk of chunks) {
-    let timeoutHandle: NodeJS.Timeout | undefined;
-    const timeoutPromise = new Promise<never>((_resolve, reject) => {
-      timeoutHandle = setTimeout(() => {
-        reject(new Error('Gemini TTS request timed out'));
-      }, 30_000);
-    });
+    const controller = new AbortController();
+    const timeoutHandle = setTimeout(() => {
+      controller.abort(new Error('Gemini TTS request timed out'));
+    }, TTS_TIMEOUT_MS);
 
-    const interaction = await Promise.race([
-      audioAi.interactions.create({
-        model: GEMINI_TTS_MODEL,
-        input: [
-          {
-            type: 'text',
-            text: chunk,
-          },
-        ],
-        response_format: { type: 'audio' },
-        generation_config: {
-          speech_config: [
+    let interaction;
+    try {
+      interaction = await audioAi.interactions.create(
+        {
+          model: GEMINI_TTS_MODEL,
+          input: [
             {
-              voice: voice.name,
+              type: 'text',
+              text: chunk,
             },
           ],
+          response_format: { type: 'audio' },
+          generation_config: {
+            speech_config: [
+              {
+                language,
+                voice: voice.name,
+              },
+            ],
+          },
+          store: false,
         },
-        store: false,
-      }),
-      timeoutPromise,
-    ]).finally(() => {
-      if (timeoutHandle) clearTimeout(timeoutHandle);
-    });
+        { signal: controller.signal, timeout: TTS_TIMEOUT_MS }
+      );
+    } catch (err) {
+      if (controller.signal.aborted) {
+        throw new Error('Gemini TTS request timed out');
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeoutHandle);
+    }
 
     const audio = interaction.output_audio;
     if (!audio?.data) {
@@ -349,7 +375,9 @@ async function synthesizeGeminiWav(text: string, voice: ServerVoiceDef): Promise
 
     if (isRiffWav(rawBuf)) {
       if (chunks.length === 1) return rawBuf;
-      pcmParts.push(rawBuf.subarray(44));
+      const extracted = extractWavPcm(rawBuf);
+      sampleRate = extracted.sampleRate;
+      pcmParts.push(extracted.pcm);
     } else {
       sampleRate = parseSampleRate(audio.mime_type);
       pcmParts.push(rawBuf);
@@ -544,6 +572,12 @@ async function startServer(): Promise<void> {
         if (status === 403 || status === 401 || /API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) {
           res.status(502).json({
             error: 'Cheia Gemini API din setările serverului nu este validă pentru TTS. Verifică Settings > Secrets.',
+          });
+          return;
+        }
+        if (/timed out|timeout|aborted/i.test(msg)) {
+          res.status(504).json({
+            error: 'Sinteza Gemini TTS a expirat. Încearcă din nou sau alege vocea Alina/Emil.',
           });
           return;
         }

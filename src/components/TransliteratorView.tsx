@@ -2183,7 +2183,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
           </h4>
           <p className="text-sm text-[var(--ink-secondary)] m-0 leading-relaxed">
             Redare rapidă prin serverul integrat (<strong>Alina, Emil, Dmitry</strong> și{' '}
-            <strong>Gemini 2.5 TTS</strong>: Kore, Zephyr, Charon, Fenrir) sau local în browser cu
+            <strong>Gemini TTS</strong>: Kore, Zephyr, Charon, Fenrir) sau local în browser cu
             vocile Piper (<strong>Mihai, Liana, Sanda, Lili, Raluca</strong>).
           </p>
         </article>
