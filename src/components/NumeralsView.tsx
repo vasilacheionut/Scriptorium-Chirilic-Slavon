@@ -54,9 +54,9 @@ export const NumeralsView: React.FC<NumeralsViewProps> = ({ onNotify }) => {
 
   const encodedCyrillic = useMemo(() => {
     const parsed = parseInt(arabInput, 10);
-    if (Number.isNaN(parsed) || parsed <= 0) return '';
+    if (Number.isNaN(parsed) || parsed <= 0 || parsed > 9999) return '';
     const target = useByzantineEra ? parsed + 5508 : parsed;
-    return numberToCyrillic(target);
+    return target <= 9999 ? numberToCyrillic(target) : '';
   }, [arabInput, useByzantineEra]);
 
   const copyText = async (val: string) => {
@@ -91,14 +91,25 @@ export const NumeralsView: React.FC<NumeralsViewProps> = ({ onNotify }) => {
               Din Chirilică în Cifre Arabe
             </h3>
             {cyrInput && (
-              <button
-                type="button"
-                onClick={() => setCyrInput('')}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium border border-[#ddd6c8] dark:border-[#38322d] rounded-lg bg-[#f9f6ef] dark:bg-[#221f1c] text-[#57514b] dark:text-[#c2b9ac] hover:border-[#8b231a] dark:hover:border-[#c94a38] cursor-pointer"
-              >
-                <Delete className="w-3.5 h-3.5" />
-                <span>Golește</span>
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setCyrInput((prev) => Array.from(prev).slice(0, -1).join(''))}
+                  title="Șterge ultimul caracter"
+                  aria-label="Șterge ultimul caracter"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[38px] text-xs font-medium border border-[#ddd6c8] dark:border-[#38322d] rounded-lg bg-[#f9f6ef] dark:bg-[#221f1c] text-[#57514b] dark:text-[#c2b9ac] hover:border-[#8b231a] dark:hover:border-[#c94a38] cursor-pointer"
+                >
+                  <Delete className="w-3.5 h-3.5" />
+                  <span>Înapoi</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCyrInput('')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[38px] text-xs font-medium border border-[#ddd6c8] dark:border-[#38322d] rounded-lg bg-[#f9f6ef] dark:bg-[#221f1c] text-[#57514b] dark:text-[#c2b9ac] hover:border-[#8b231a] dark:hover:border-[#c94a38] cursor-pointer"
+                >
+                  <span>Golește</span>
+                </button>
+              </div>
             )}
           </div>
 

@@ -108,6 +108,30 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
   const [mobileAudioOpen, setMobileAudioOpen] = useState<boolean>(false);
   const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState<boolean>(false);
   const [keyboardLayout, setKeyboardLayout] = useState<'chirilic' | 'romana'>('chirilic');
+  const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>(() => {
+    try {
+      const saved = localStorage.getItem('scriptorium_font_scale');
+      if (saved === 'sm' || saved === 'lg') return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return 'md';
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('scriptorium_font_scale', fontScale);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [fontScale]);
+
+  const manuscriptTextClass =
+    fontScale === 'sm'
+      ? 'text-[0.95rem] sm:text-base leading-[1.6]'
+      : fontScale === 'lg'
+        ? 'text-[1.2rem] sm:text-[1.4rem] leading-[1.75]'
+        : 'text-base sm:text-[1.15rem] leading-[1.65] sm:leading-[1.7]';
 
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const currentAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -387,6 +411,9 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
 
     // 1. Built-in neural server TTS (Edge-TTS + Gemini 2.5 Flash Preview TTS) or connected PC server
     if (ttsEngine === 'server' && hasServerTTS) {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        onNotify('Ești offline — folosesc vocea locală Piper din browser.');
+      } else {
       const selectedMeta = serverVoices.find((v) => v.id === selectedServerVoice);
       const voiceToUse =
         langMode === 'slav' && selectedMeta?.engine !== 'gemini' ? 'slav' : selectedServerVoice;
@@ -446,6 +473,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
             ? 'Serverul vocal nu a răspuns; trec pe vocea românească Piper din browser.'
             : 'Serverul PC nu a răspuns; trec pe vocea românească din browser.';
         onNotify(fallbackLabel);
+      }
       }
     }
 
@@ -609,6 +637,20 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     setSelectedToken(null);
   };
 
+  const swapRef = useRef(handleSwap);
+  swapRef.current = handleSwap;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        swapRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const insertCharAtCursor = (ch: string, exact = false) => {
     const disp = exact || !isUpper || ch === '҃' || ch === '҂' ? ch : ch.toUpperCase();
     const el = inputRef.current;
@@ -685,7 +727,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
               type="button"
               onClick={handleSwap}
               className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-4 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-sm font-medium border border-[#ddd6c8] dark:border-[#38322d] rounded-lg bg-[#fcfbf7] dark:bg-[#221f1c] text-[#1c1917] dark:text-[#f2ede4] hover:border-[#8b231a] dark:hover:border-[#c94a38] hover:bg-[#f7f1e7] dark:hover:bg-[#292420] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              title="Interschimbă textele și inversează direcția"
+              title="Interschimbă textele și inversează direcția (Ctrl+Shift+S)"
             >
               <ArrowLeftRight className="w-4 h-4 text-[#8b231a] dark:text-[#e26d5c]" />
               <span>Interschimbă</span>
@@ -1066,9 +1108,37 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                 ? 'Text în Română (Alfabet Latin)'
                 : 'Text în Chirilică / Slavonă'}
             </h2>
-            <span className="text-xs text-[#6b655e] dark:text-[#9c9284] tabular-nums whitespace-nowrap">
-              {stats.leftWords} cuvinte · {stats.leftChars} caractere
-            </span>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <span className="text-xs text-[#6b655e] dark:text-[#9c9284] tabular-nums whitespace-nowrap">
+                {stats.leftWords} cuvinte · {stats.leftChars} caractere
+              </span>
+              <div
+                role="group"
+                aria-label="Mărime text manuscris"
+                className="inline-flex items-center border border-[#d4cbb7] dark:border-[#38322d] rounded-md overflow-hidden bg-[#f9f6ef] dark:bg-[#141210]"
+              >
+                <button
+                  type="button"
+                  onClick={() => setFontScale((s) => (s === 'lg' ? 'md' : 'sm'))}
+                  disabled={fontScale === 'sm'}
+                  title="Micșorează textul"
+                  aria-label="Micșorează textul"
+                  className="px-2 py-1 text-xs font-medium text-[#57514b] dark:text-[#c2b9ac] hover:bg-[#e5ddcd] dark:hover:bg-[#221f1c] disabled:opacity-40 cursor-pointer"
+                >
+                  A−
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFontScale((s) => (s === 'sm' ? 'md' : 'lg'))}
+                  disabled={fontScale === 'lg'}
+                  title="Mărește textul (util pentru semne titlo)"
+                  aria-label="Mărește textul"
+                  className="px-2 py-1 text-xs font-medium border-l border-[#d4cbb7] dark:border-[#38322d] text-[#57514b] dark:text-[#c2b9ac] hover:bg-[#e5ddcd] dark:hover:bg-[#221f1c] disabled:opacity-40 cursor-pointer"
+                >
+                  A+
+                </button>
+              </div>
+            </div>
           </div>
 
           <textarea
@@ -1080,7 +1150,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                 ? 'Scrie sau lipește aici textul în limba română...'
                 : 'Lipește aici textul chirilic sau slavon pentru descifrare...'
             }
-            className="w-full min-h-[190px] sm:min-h-[290px] flex-1 p-3.5 sm:p-5 text-base sm:text-[1.15rem] leading-[1.65] sm:leading-[1.7] bg-[#fcfbf7] dark:bg-[#191715] text-[#1c1917] dark:text-[#f2ede4] placeholder:text-[#8c8276] border-0 resize-y focus:outline-none"
+            className={`w-full min-h-[190px] sm:min-h-[290px] flex-1 p-3.5 sm:p-5 bg-[#fcfbf7] dark:bg-[#191715] text-[#1c1917] dark:text-[#f2ede4] placeholder:text-[#8c8276] border-0 resize-y focus:outline-none ${manuscriptTextClass}`}
           />
 
           <div className="px-3.5 sm:px-4 py-2.5 sm:py-3 bg-[#f6f1e6] dark:bg-[#1f1c19] border-t border-[#ddd6c8] dark:border-[#2e2a26] flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
@@ -1161,6 +1231,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setOutputView('text')}
+                  aria-pressed={outputView === 'text'}
                   className={`px-2.5 py-1.5 sm:py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap text-center ${
                     outputView === 'text'
                       ? 'bg-[#fcfbf7] dark:bg-[#2a2521] text-[#1c1917] dark:text-[#f2ede4]'
@@ -1172,6 +1243,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setOutputView('interlinear')}
+                  aria-pressed={outputView === 'interlinear'}
                   className={`px-2.5 py-1.5 sm:py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap text-center ${
                     outputView === 'interlinear'
                       ? 'bg-[#fcfbf7] dark:bg-[#2a2521] text-[#1c1917] dark:text-[#f2ede4]'
@@ -1189,7 +1261,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
               readOnly
               value={outputText}
               placeholder="Rezultatul transliterării apare automat aici..."
-              className="w-full min-h-[190px] sm:min-h-[290px] flex-1 p-3.5 sm:p-5 text-base sm:text-[1.15rem] leading-[1.65] sm:leading-[1.7] bg-[#f9f6ef] dark:bg-[#141210] text-[#1c1917] dark:text-[#f2ede4] placeholder:text-[#8c8276] border-0 resize-y focus:outline-none"
+              className={`w-full min-h-[190px] sm:min-h-[290px] flex-1 p-3.5 sm:p-5 bg-[#f9f6ef] dark:bg-[#141210] text-[#1c1917] dark:text-[#f2ede4] placeholder:text-[#8c8276] border-0 resize-y focus:outline-none ${manuscriptTextClass}`}
             />
           ) : (
             <div className="min-h-[190px] sm:min-h-[290px] flex-1 p-3.5 sm:p-5 bg-[#f9f6ef] dark:bg-[#141210] overflow-y-auto max-h-[380px] sm:max-h-[420px] flex flex-col justify-between gap-4">

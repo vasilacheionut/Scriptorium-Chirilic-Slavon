@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Scriptorium Chirilic &amp; Slavon">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8b231a" />
+      <stop offset="55%" stop-color="#701a12" />
+      <stop offset="100%" stop-color="#4e110b" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e1bb73" />
+      <stop offset="50%" stop-color="#c89a4b" />
+      <stop offset="100%" stop-color="#9c702d" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)" />
+  <rect x="24" y="24" width="464" height="464" rx="76" fill="none" stroke="url(#gold)" stroke-width="10" />
+  <rect x="44" y="44" width="424" height="424" rx="58" fill="none" stroke="#c89a4b" stroke-opacity="0.45" stroke-width="2.5" />
+  <text
+    x="256"
+    y="356"
+    text-anchor="middle"
+    fill="#f9e8c9"
+    font-family="'Noto Serif Display', 'Cormorant Garamond', 'DejaVu Serif', Georgia, serif"
+    font-size="310"
+    font-weight="700"
+  >Ѫ</text>
+</svg>

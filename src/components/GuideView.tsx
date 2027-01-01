@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { CYRILLIC_GUIDE } from '../data/paleography';
 import { TITLO_DICTIONARY } from '../utils/transliteration';
 
@@ -85,8 +85,18 @@ export const GuideView: React.FC = () => {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Caută literă, nume vechi, echivalent..."
-              className="w-full pl-9 pr-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-base sm:text-sm bg-[#f9f6ef] dark:bg-[#141210] border border-[#ddd6c8] dark:border-[#38322d] rounded-lg text-[#1c1917] dark:text-[#f2ede4] placeholder:text-[#8c8276] focus:outline-none focus:border-[#8b231a] dark:focus:border-[#c94a38]"
+              className="w-full pl-9 pr-10 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-base sm:text-sm bg-[#f9f6ef] dark:bg-[#141210] border border-[#ddd6c8] dark:border-[#38322d] rounded-lg text-[#1c1917] dark:text-[#f2ede4] placeholder:text-[#8c8276] focus:outline-none focus:border-[#8b231a] dark:focus:border-[#c94a38]"
             />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Șterge căutarea"
+                className="w-8 h-8 grid place-items-center rounded-md text-[#6b655e] dark:text-[#9c9284] hover:text-[#1c1917] dark:hover:text-[#f2ede4] absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </label>
 
           {section === 'litere' && (
@@ -103,6 +113,7 @@ export const GuideView: React.FC = () => {
                   key={tab.id}
                   type="button"
                   onClick={() => setCategory(tab.id)}
+                  aria-pressed={category === tab.id}
                   className={`px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs sm:text-sm rounded-lg border cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
                     category === tab.id
                       ? 'bg-[#8b231a] dark:bg-[#b33929] text-[#fcfbf7] border-[#8b231a] dark:border-[#b33929]'
@@ -113,6 +124,11 @@ export const GuideView: React.FC = () => {
                 </button>
               ))}
             </div>
+          )}
+          {query.trim() && (
+            <span className="text-xs text-[#6b655e] dark:text-[#9c9284] tabular-nums whitespace-nowrap">
+              {section === 'litere' ? filteredGlyphs.length : filteredTitlo.length} rezultate
+            </span>
           )}
         </div>
       </section>
