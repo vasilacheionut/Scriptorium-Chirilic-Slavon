@@ -195,16 +195,17 @@ function clampRate(rawRate: unknown): number {
   return Math.max(0.65, Math.min(1.4, parsed));
 }
 
-function normalizeSpeechText(raw: string): string {
-  return raw
+function normalizeSpeechText(raw: string): { text: string; truncated: boolean } {
+  const cleaned = raw
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
     .replace(/ş/g, 'ș')
     .replace(/ţ/g, 'ț')
     .replace(/Ş/g, 'Ș')
     .replace(/Ţ/g, 'Ț')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, MAX_TEXT_LENGTH);
+    .trim();
+  const truncated = cleaned.length > MAX_TEXT_LENGTH;
+  return { text: cleaned.slice(0, MAX_TEXT_LENGTH), truncated };
 }
 
 function splitSpeechChunks(text: string, maxLen: number): string[] {
@@ -305,23 +306,35 @@ async function synthesizeGeminiWav(text: string, voice: ServerVoiceDef): Promise
   let sampleRate = 24000;
 
   for (const chunk of chunks) {
-    const interaction = await audioAi.interactions.create({
-      model: GEMINI_TTS_MODEL,
-      input: [
-        {
-          type: 'text',
-          text: chunk,
-        },
-      ],
-      response_format: { type: 'audio' },
-      generation_config: {
-        speech_config: [
+    let timeoutHandle: NodeJS.Timeout | undefined;
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
+      timeoutHandle = setTimeout(() => {
+        reject(new Error('Gemini TTS request timed out'));
+      }, 30_000);
+    });
+
+    const interaction = await Promise.race([
+      audioAi.interactions.create({
+        model: GEMINI_TTS_MODEL,
+        input: [
           {
-            voice: voice.name,
+            type: 'text',
+            text: chunk,
           },
         ],
-      },
-      store: false,
+        response_format: { type: 'audio' },
+        generation_config: {
+          speech_config: [
+            {
+              voice: voice.name,
+            },
+          ],
+        },
+        store: false,
+      }),
+      timeoutPromise,
+    ]).finally(() => {
+      if (timeoutHandle) clearTimeout(timeoutHandle);
     });
 
     const audio = interaction.output_audio;
@@ -432,12 +445,23 @@ async function startServer(): Promise<void> {
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+
   const voicesDetail = Object.values(ALL_SERVER_VOICES).map(({ id, label, engine }) => ({
     id,
     label,
     engine,
   }));
   const voiceIds = voicesDetail.map((v) => v.id);
+
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, status: 'ready' });
+  });
 
   app.get('/api/tts-status', (_req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -475,7 +499,7 @@ async function startServer(): Promise<void> {
       return;
     }
 
-    const text = normalizeSpeechText(rawText);
+    const { text, truncated } = normalizeSpeechText(rawText);
     if (!text) {
       res.status(400).json({ error: 'Textul este gol.' });
       return;
@@ -496,6 +520,10 @@ async function startServer(): Promise<void> {
       res.setHeader('Content-Length', String(buffer.length));
       res.setHeader('Cache-Control', 'public, max-age=86400');
       res.setHeader('X-Content-Type-Options', 'nosniff');
+      if (truncated) {
+        res.setHeader('X-Text-Truncated', 'true');
+        res.setHeader('X-Max-Chars', String(MAX_TEXT_LENGTH));
+      }
       res.status(200).send(buffer);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unknown error';
@@ -565,6 +593,15 @@ async function startServer(): Promise<void> {
     res.status(404).json({ error: 'Endpoint inexistent.' });
   });
 
+  const configureStaticHeaders = (res: Response, filePath: string) => {
+    const base = path.basename(filePath);
+    if (base === 'sw.js' || base === 'manifest.webmanifest' || base === 'index.html') {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    }
+  };
+
   const isProduction = process.env.NODE_ENV === 'production';
   if (!isProduction) {
     try {
@@ -580,8 +617,9 @@ async function startServer(): Promise<void> {
       app.use(vite.middlewares);
     } catch (err) {
       if (fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
-        app.use(express.static(DIST_DIR));
+        app.use(express.static(DIST_DIR, { setHeaders: configureStaticHeaders }));
         app.get('*', (_req: Request, res: Response) => {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
           res.sendFile(path.join(DIST_DIR, 'index.html'));
         });
       } else {
@@ -589,8 +627,9 @@ async function startServer(): Promise<void> {
       }
     }
   } else {
-    app.use(express.static(DIST_DIR));
+    app.use(express.static(DIST_DIR, { setHeaders: configureStaticHeaders }));
     app.get('*', (_req: Request, res: Response) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(path.join(DIST_DIR, 'index.html'));
     });
   }

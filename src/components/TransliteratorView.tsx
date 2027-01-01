@@ -39,6 +39,7 @@ import {
   getCachedBrowserVoiceIds,
   synthesizeWithBrowserPiper
 } from '../utils/browserTts';
+import { copyToClipboard } from '../utils/clipboard';
 
 interface TransliteratorViewProps {
   inputText: string;
@@ -203,6 +204,20 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     }
 
     const base = (explicitBaseUrl ?? '').replace(/\/+$/, '');
+    if (base) {
+      try {
+        const parsed = new URL(base);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          setHasServerTTS(false);
+          onNotify('Adresa serverului trebuie să înceapă cu http:// sau https://.');
+          return false;
+        }
+      } catch {
+        setHasServerTTS(false);
+        onNotify('Adresa serverului PC nu este validă (ex. http://127.0.0.1:8000).');
+        return false;
+      }
+    }
     try {
       const resp = await fetch(`${base}/api/tts-status`);
       const contentType = resp.headers.get('content-type') || '';
@@ -440,11 +455,16 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
           const errPayload = (await resp.json().catch(() => null)) as { error?: string } | null;
           throw new Error(errPayload?.error || 'Eroare server TTS');
         }
+        const wasTruncated = resp.headers.get('X-Text-Truncated') === 'true';
+        const maxChars = resp.headers.get('X-Max-Chars') || '3500';
         const blob = await resp.blob();
         if (controller.signal.aborted) return;
         synthesisFinishedRef.current = true;
         setTtsProgressMsg(null);
         setTtsProgressPct(null);
+        if (wasTruncated) {
+          onNotify(`Textul depășește ${maxChars} caractere — se redă primul fragment.`);
+        }
         audioQueueRef.current.push(URL.createObjectURL(blob));
         await pumpAudioQueue(isGeminiVoice ? speechRate : 1.0, controller.signal);
         return;
@@ -591,12 +611,8 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
       onNotify('Nu există text de copiat.');
       return;
     }
-    try {
-      await navigator.clipboard.writeText(text);
-      onNotify(label);
-    } catch {
-      onNotify('Nu s-a putut copia automat în clipboard.');
-    }
+    const ok = await copyToClipboard(text);
+    onNotify(ok ? label : 'Nu s-a putut copia automat în clipboard.');
   };
 
   const handleExportTxt = () => {
@@ -1078,6 +1094,22 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                     className="px-3 py-1.5 min-h-[36px] text-xs font-medium border border-[#8b231a] dark:border-[#c94a38] bg-[#fcfbf7] dark:bg-[#221f1c] text-[#8b231a] dark:text-[#e26d5c] rounded-lg hover:bg-[#f3e8e5] dark:hover:bg-[#2f1d1b] cursor-pointer whitespace-nowrap shrink-0"
                   >
                     Încearcă Mihai (63 MB)
+                  </button>
+                )}
+                {ttsEngine === 'server' &&
+                  hasServerTTS &&
+                  serverVoices.some((v) => v.id === 'alina') &&
+                  selectedServerVoice !== 'alina' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTtsErrorMsg(null);
+                      setSelectedServerVoice('alina');
+                      onNotify('Voce comutată la Alina (server neural). Apasă Ascultă.');
+                    }}
+                    className="px-3 py-1.5 min-h-[36px] text-xs font-medium border border-[#8b231a] dark:border-[#c94a38] bg-[#fcfbf7] dark:bg-[#221f1c] text-[#8b231a] dark:text-[#e26d5c] rounded-lg hover:bg-[#f3e8e5] dark:hover:bg-[#2f1d1b] cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Încearcă Alina (server)
                   </button>
                 )}
                 <button

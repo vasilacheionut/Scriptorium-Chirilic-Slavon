@@ -226,3 +226,107 @@ export const ROMANIAN_DIGRAPH_KEYS: KeyboardKeyMeta[] = [
   { ch: 'îm', hint: 'ꙟм', title: 'îm → ꙟм (clasic)' }
 ];
 
+export interface ArchivalFact {
+  label: string;
+  value: string;
+}
+
+export interface ArchivalManuscript {
+  id: string;
+  shelfmark: string;
+  title: string;
+  period: string;
+  adYear?: number;
+  amYear?: number;
+  cyrillicDate?: string;
+  provenance: string;
+  description: string;
+  url?: string;
+}
+
+export interface ArchivalSource {
+  id: string;
+  title: string;
+  authorOrInstitution: string;
+  kind: 'Colecție' | 'Catalog' | 'Bază de date';
+  description: string;
+  url?: string;
+  urlLabel?: string;
+}
+
+export const BAR_COLLECTION_FACTS: ArchivalFact[] = [
+  { label: 'Volum estimat', value: '819 volume (peste 800 codice)' },
+  { label: 'Perioadă', value: 'Secolele XI–XIX' },
+  { label: 'Rol istoric', value: 'Limbă de cult și de cancelarie domnească' },
+  { label: 'Proveniență', value: 'Mănăstiri, colecții domnești și Patriarhie' }
+];
+
+export const ARCHIVAL_MANUSCRIPTS: ArchivalManuscript[] = [
+  {
+    id: 'ms_sl_205',
+    shelfmark: 'BAR Ms. sl. 205',
+    title: 'Psaltirea (cel mai vechi manuscris slav datat din colecție)',
+    period: '1346',
+    adYear: 1346,
+    amYear: 6854,
+    cyrillicDate: '҂ѕѡн҃д',
+    provenance: 'Scrisă de Branco Mladenovici, copiată de Ioan Bogoslov la Borici',
+    description:
+      'Cel mai vechi manuscris slav cu datare precisă păstrat în Biblioteca Academiei Române, realizat în timpul domniei lui Ștefan Dușan. Data bizantină ilustrează folosirea literei omega (ѡ = 800).',
+    url: 'https://biblacad.ro/2021/11/08/manuscrise-slave/'
+  },
+  {
+    id: 'ms_sl_22',
+    shelfmark: 'BAR Ms. sl. 22',
+    title: 'Apostolul Mitropolitului Anastasie Crimca',
+    period: '1609',
+    adYear: 1609,
+    amYear: 7117,
+    cyrillicDate: '҂зрз҃і',
+    provenance: 'Școala de la Dragomirna — copiat de Dimitrie Belinski',
+    description:
+      'Manuscris liturgic executat din porunca Mitropolitului Anastasie Crimca, reprezentativ pentru tradiția caligrafică și miniaturistică moldovenească de la începutul secolului al XVII-lea.',
+    url: 'https://biblacad.ro/2021/11/08/manuscrise-slave/'
+  },
+  {
+    id: 'orb_coresi',
+    shelfmark: 'Fond ORB',
+    title: 'Tipăriturile diaconului Coresi și Carte Veche Românească',
+    period: 'Sec. XVI–XIX',
+    provenance: 'Baza de date specială a Bibliotecii Academiei Române',
+    description:
+      'Peste 8.300 de unități descrise în fondul de Carte Veche Românească (ORB), incluzând date despre posesori, donatori, ex-libris-uri și însemnări olografe esențiale pentru istoria tiparului chirilic.',
+    url: 'https://www.biblacad.ro'
+  }
+];
+
+export const ARCHIVAL_SOURCES: ArchivalSource[] = [
+  {
+    id: 'bar_manuscrise_slave',
+    title: 'Manuscrise slave — Cabinetul de Manuscrise și Carte Rară',
+    authorOrInstitution: 'Biblioteca Academiei Române (Calea Victoriei nr. 125, București)',
+    kind: 'Colecție',
+    description:
+      'Prezentarea oficială a celei mai mari și mai importante colecții de codice manuscrise slavone și slave din România: texte liturgice, Sfinții Părinți, cronici, literatură laică, miniaturi și legături prețioase.',
+    url: 'https://biblacad.ro/2021/11/08/manuscrise-slave/',
+    urlLabel: 'biblacad.ro'
+  },
+  {
+    id: 'panaitescu_catalog',
+    title: 'Manuscrise slave din Biblioteca Academiei RPR',
+    authorOrInstitution: 'Petre P. Panaitescu (continuat prin Catalogul manuscriselor slavo-române și slave din BAR)',
+    kind: 'Catalog',
+    description:
+      'Instrumentul bibliografic fundamental pentru identificarea cotelor, datării, provenienței și însemnărilor marginale din fondul de manuscrise slavo-române și slave.'
+  },
+  {
+    id: 'bar_opac_orb',
+    title: 'Catalogul online OPAC și baza de date ORB (Carte veche românească)',
+    authorOrInstitution: 'Biblioteca Academiei Române',
+    kind: 'Bază de date',
+    description:
+      'Portalul oficial al bibliotecii pentru consultarea cataloagelor, informații despre sălile de lectură (Cabinetul de Manuscrise) și căutarea în baza de date de carte veche românească.',
+    url: 'https://www.biblacad.ro',
+    urlLabel: 'www.biblacad.ro'
+  }
+];

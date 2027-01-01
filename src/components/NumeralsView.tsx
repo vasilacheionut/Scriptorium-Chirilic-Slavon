@@ -1,14 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import { Copy, Delete } from 'lucide-react';
 import { cyrillicToNumber, numberToCyrillic } from '../utils/transliteration';
+import { copyToClipboard } from '../utils/clipboard';
 
 interface NumeralsViewProps {
   onNotify: (msg: string) => void;
 }
 
 const HISTORICAL_DATES = [
+  { label: 'Psaltirea — BAR Ms. sl. 205', cyrillic: '҂ѕѡн҃д', adYear: 1346, amYear: 6854 },
   { label: 'Scrisoarea lui Neacșu', cyrillic: '҂зк҃ѳ', adYear: 1521, amYear: 7029 },
   { label: 'Tetraevanghelul lui Coresi', cyrillic: '҂зѯ҃ѳ', adYear: 1561, amYear: 7069 },
+  { label: 'Apostolul — BAR Ms. sl. 22', cyrillic: '҂зрз҃і', adYear: 1609, amYear: 7117 },
   { label: 'Cazania lui Varlaam', cyrillic: '҂зрн҃а', adYear: 1643, amYear: 7151 },
   { label: 'Biblia de la București', cyrillic: '҂зрч҃ѕ', adYear: 1688, amYear: 7196 }
 ];
@@ -59,14 +62,26 @@ export const NumeralsView: React.FC<NumeralsViewProps> = ({ onNotify }) => {
     return target <= 9999 ? numberToCyrillic(target) : '';
   }, [arabInput, useByzantineEra]);
 
+  const arabValidationMsg = useMemo(() => {
+    const trimmed = arabInput.trim();
+    if (!trimmed) return null;
+    const parsed = parseInt(trimmed, 10);
+    if (Number.isNaN(parsed) || parsed <= 0) {
+      return 'Introdu un număr întreg pozitiv (începând de la 1).';
+    }
+    const maxArab = useByzantineEra ? 4491 : 9999;
+    if (parsed > maxArab) {
+      return useByzantineEra
+        ? 'În era bizantină (+5508), anul maxim reprezentabil cu cifre chirilice este 4491 (9999 AM).'
+        : 'Valoarea maximă reprezentabilă este 9999.';
+    }
+    return null;
+  }, [arabInput, useByzantineEra]);
+
   const copyText = async (val: string) => {
     if (!val) return;
-    try {
-      await navigator.clipboard.writeText(val);
-      onNotify(`Copiat: ${val}`);
-    } catch {
-      onNotify('Nu s-a putut copia.');
-    }
+    const ok = await copyToClipboard(val);
+    onNotify(ok ? `Copiat: ${val}` : 'Nu s-a putut copia automat.');
   };
 
   return (
@@ -126,26 +141,43 @@ export const NumeralsView: React.FC<NumeralsViewProps> = ({ onNotify }) => {
             />
           </div>
 
-          <div className="p-3.5 sm:p-4 bg-[#f5f2eb] dark:bg-[#141210] border border-[#ddd6c8] dark:border-[#2e2a26] rounded-lg space-y-1.5 tabular-nums">
-            {decodedValue !== null ? (
-              <>
-                <div className="text-sm text-[#57514b] dark:text-[#c2b9ac]">
-                  Valoare numerică exactă:{' '}
-                  <strong className="text-lg text-[#1c1917] dark:text-[#f2ede4]">{decodedValue}</strong>
-                </div>
-                {decodedValue >= 5509 && (
+          <div className="p-3.5 sm:p-4 bg-[#f5f2eb] dark:bg-[#141210] border border-[#ddd6c8] dark:border-[#2e2a26] rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3 tabular-nums">
+            <div className="space-y-1.5">
+              {decodedValue !== null ? (
+                <>
                   <div className="text-sm text-[#57514b] dark:text-[#c2b9ac]">
-                    An echivalent d.Hr. (−5508):{' '}
-                    <strong className="text-lg text-[#8b231a] dark:text-[#e26d5c]">
-                      {decodedValue - 5508}
-                    </strong>
+                    Valoare numerică exactă:{' '}
+                    <strong className="text-lg text-[#1c1917] dark:text-[#f2ede4]">{decodedValue}</strong>
                   </div>
-                )}
-              </>
-            ) : (
-              <div className="text-sm text-[#6b655e] dark:text-[#9c9284]">
-                Introdu sau atinge mai jos o combinație de litere-cifre chirilice.
-              </div>
+                  {decodedValue >= 5509 && (
+                    <div className="text-sm text-[#57514b] dark:text-[#c2b9ac]">
+                      An echivalent d.Hr. (−5508):{' '}
+                      <strong className="text-lg text-[#8b231a] dark:text-[#e26d5c]">
+                        {decodedValue - 5508}
+                      </strong>
+                      <span className="block text-xs text-[#6b655e] dark:text-[#9c9284] mt-0.5">
+                        (pentru lunile sept.–dec., scade 5509: {decodedValue - 5509})
+                      </span>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="text-sm text-[#6b655e] dark:text-[#9c9284]">
+                  Introdu sau atinge mai jos o combinație de litere-cifre chirilice.
+                </div>
+              )}
+            </div>
+            {decodedValue !== null && (
+              <button
+                type="button"
+                onClick={() =>
+                  copyText(String(decodedValue >= 5509 ? decodedValue - 5508 : decodedValue))
+                }
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[42px] sm:min-h-0 text-sm border border-[#ddd6c8] dark:border-[#38322d] rounded-lg bg-[#fcfbf7] dark:bg-[#221f1c] text-[#1c1917] dark:text-[#f2ede4] hover:border-[#8b231a] dark:hover:border-[#c94a38] cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Copy className="w-4 h-4" />
+                <span>Copiază</span>
+              </button>
             )}
           </div>
 
@@ -208,6 +240,11 @@ export const NumeralsView: React.FC<NumeralsViewProps> = ({ onNotify }) => {
               <div className="text-2xl font-semibold text-[#8b231a] dark:text-[#e26d5c] mt-0.5">
                 {encodedCyrillic || '—'}
               </div>
+              {arabValidationMsg && (
+                <p className="text-xs text-[#8b231a] dark:text-[#f0a599] mt-1 mb-0">
+                  {arabValidationMsg}
+                </p>
+              )}
             </div>
             <button
               type="button"

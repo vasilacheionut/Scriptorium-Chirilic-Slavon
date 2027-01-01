@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Download } from 'lucide-react';
 import {
   AUDIT_FINDINGS,
   IMPROVED_PROJECT_FILES
 } from '../data/improvedProjectFiles';
+import { copyToClipboard } from '../utils/clipboard';
 
 interface AuditViewProps {
   onNotify: (msg: string) => void;
@@ -14,6 +15,13 @@ export const AuditView: React.FC<AuditViewProps> = ({ onNotify }) => {
     IMPROVED_PROJECT_FILES[0].filename
   );
   const [copiedFile, setCopiedFile] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const activeFile =
     IMPROVED_PROJECT_FILES.find((f) => f.filename === selectedFilename) ||
@@ -31,12 +39,13 @@ export const AuditView: React.FC<AuditViewProps> = ({ onNotify }) => {
   };
 
   const copyFile = async (filename: string, content: string) => {
-    try {
-      await navigator.clipboard.writeText(content);
+    const ok = await copyToClipboard(content);
+    if (ok) {
       setCopiedFile(filename);
       onNotify(`Codul pentru ${filename} a fost copiat.`);
-      setTimeout(() => setCopiedFile(null), 2000);
-    } catch {
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedFile(null), 2000);
+    } else {
       onNotify('Nu s-a putut copia automat.');
     }
   };

@@ -111,9 +111,7 @@ export function latinToCyrillic(text: string, style: OrthoStyle = 'clasic'): str
     [/ia/gi, (m) => preserveCase(m, style === 'slavon' ? 'ꙗ' : 'я')],
     [/iu/gi, (m) => preserveCase(m, 'ю')],
     [/oa/gi, (m) => preserveCase(m, style === 'slavon' ? 'ѡа' : 'оа')],
-    [/(^|[^a-zA-ZăâîșțĂÂÎȘȚ])în(?=[n])/gi, (m, sep = '') => sep + preserveCase(m.slice(sep.length), style === 'clasic' ? 'ꙟ' : style === 'tranzitie' ? 'în' : 'ѫ')],
     [/(^|[^a-zA-ZăâîșțĂÂÎȘȚ])în/gi, (m, sep = '') => sep + preserveCase(m.slice(sep.length), style === 'clasic' ? 'ꙟн' : style === 'tranzitie' ? 'în' : 'ѫн')],
-    [/(^|[^a-zA-ZăâîșțĂÂÎȘȚ])îm(?=[m])/gi, (m, sep = '') => sep + preserveCase(m.slice(sep.length), style === 'clasic' ? 'ꙟ' : style === 'tranzitie' ? 'îm' : 'ѫ')],
     [/(^|[^a-zA-ZăâîșțĂÂÎȘȚ])îm/gi, (m, sep = '') => sep + preserveCase(m.slice(sep.length), style === 'clasic' ? 'ꙟм' : style === 'tranzitie' ? 'îm' : 'ѫм')]
   ];
 
@@ -155,7 +153,7 @@ export function latinToCyrillic(text: string, style: OrthoStyle = 'clasic'): str
   }
 
   if (style === 'slavon') {
-    out = out.replace(/([бвгджзклмнпрстфхцчшщџ])(?=\s|$|[.,;:!?«»„”"'])/gi, '$1ъ');
+    out = out.replace(/([бвгджѕзклмнпрстфхцчшщџ])(?=\s|$|[.,;:!?«»„”"'—–…])/gi, '$1ъ');
   }
 
   return out;
@@ -206,29 +204,68 @@ export function cyrillicToLatin(text: string, mode: DecodeMode = 'romanian'): st
     res = res.replace(/([бвгджѕзклмнпрстфхцчшщџ])ъ(?=\s|$|[.,;:!?«»„”"'])/gi, '$1');
   }
 
-  // 3. Digraphs and contextual rules
+  // 3. Digraphs and contextual rules (preserve ALL-CAPS when surrounded by uppercase Cyrillic)
+  const isUpperCyrWord = (str: string, offset: number, matchLen: number): boolean => {
+    const prev = offset > 0 ? str[offset - 1] : '';
+    const next = offset + matchLen < str.length ? str[offset + matchLen] : '';
+    const isUp = (ch: string) => Boolean(ch) && ch === ch.toUpperCase() && ch !== ch.toLowerCase();
+    return isUp(prev) || isUp(next);
+  };
+
   res = res
     .replace(/оу|оѵ|ѡу/gi, (m) => preserveCase(m, 'u'))
     .replace(/ꙟ(?=[нм])/gi, (m) => (m === 'Ꙟ' ? 'Î' : 'î'));
 
   if (mode === 'romanian') {
     res = res
-      .replace(/к(?=[еєиіѣ])/gi, (m) => (m === 'К' ? 'Ch' : 'ch'))
-      .replace(/г(?=[еєиіѣ])/gi, (m) => (m === 'Г' ? 'Gh' : 'gh'));
+      .replace(/к(?=[еєиіѣ])/gi, (m, off: number, str: string) =>
+        m === 'К' ? (isUpperCyrWord(str, off, 1) ? 'CH' : 'Ch') : 'ch'
+      )
+      .replace(/г(?=[еєиіѣ])/gi, (m, off: number, str: string) =>
+        m === 'Г' ? (isUpperCyrWord(str, off, 1) ? 'GH' : 'Gh') : 'gh'
+      );
   }
 
   res = res
-    .replace(/ч(?![еєиіѣ])/gi, (m) => (m === 'Ч' ? 'Ci' : 'ci'))
-    .replace(/џ(?![еєиіѣ])/gi, (m) => (m === 'Џ' ? 'Gi' : 'gi'));
+    .replace(/ч(?![еєиіѣ])/gi, (m, off: number, str: string) =>
+      m === 'Ч' ? (isUpperCyrWord(str, off, 1) ? 'CI' : 'Ci') : 'ci'
+    )
+    .replace(/џ(?![еєиіѣ])/gi, (m, off: number, str: string) =>
+      m === 'Џ' ? (isUpperCyrWord(str, off, 1) ? 'GI' : 'Gi') : 'gi'
+    );
+
+  // Multi-letter uppercase Cyrillic glyphs (e.g. ЩЕФАН -> ȘTEFAN, GEAM -> GEAM)
+  const MULTI_CHAR_UPPER: Record<string, string> = {
+    'Щ': 'ȘT', 'Ѣ': 'EA', 'Ю': 'IU', 'Я': 'IA', 'Ꙗ': 'IA',
+    'Ѥ': 'IE', 'Ѧ': 'IA', 'Ѩ': 'IA', 'Ꙟ': 'ÎN', 'Ѱ': 'PS', 'Ѿ': 'OT', 'Ё': 'IO'
+  };
 
   let out = '';
-  for (const ch of res) {
-    out += CYR_CHAR_MAP[ch] !== undefined ? CYR_CHAR_MAP[ch] : ch;
+  for (let i = 0; i < res.length; i++) {
+    const ch = res[i];
+    if (MULTI_CHAR_UPPER[ch] && isUpperCyrWord(res, i, 1)) {
+      out += MULTI_CHAR_UPPER[ch];
+    } else {
+      out += CYR_CHAR_MAP[ch] !== undefined ? CYR_CHAR_MAP[ch] : ch;
+    }
   }
 
-  // In Romanian decoding mode, apply standard DOOM3 orthography (â inside words)
+  // In Romanian decoding mode, apply standard DOOM3 orthography (â inside words,
+  // while keeping î after prefixes like ne-, re-, pre-, sub-, de-, auto-, semi-, bine-)
   if (mode === 'romanian') {
-    out = out.replace(/([a-zA-ZăâîșțĂÂÎȘȚ])î(?=[a-zA-ZăâîșțĂÂÎȘȚ])/g, '$1â');
+    const DOOM3_I_PREFIXES = new Set([
+      'ne', 're', 'pre', 'sub', 'de', 'auto', 'semi', 'bine', 'supra', 'contra', 'multi', 'anti', 'dez', 'stră'
+    ]);
+    out = out.replace(/[a-zA-ZăâîșțĂÂÎȘȚ]+/g, (word) => {
+      if (!/[îÎ]/.test(word)) return word;
+      return word.replace(/([a-zA-ZăâîșțĂÂÎȘȚ])([îÎ])(?=[a-zA-ZăâîșțĂÂÎȘȚ])/g, (match, prev: string, curr: string, off: number) => {
+        const prefix = word.slice(0, off + 1).toLowerCase();
+        if (DOOM3_I_PREFIXES.has(prefix)) {
+          return match;
+        }
+        return prev + (curr === 'Î' ? 'Â' : 'â');
+      });
+    });
   }
 
   return out;
@@ -259,8 +296,8 @@ export function analyzeInterlinear(
         return { id: idx, source: token, target: token, isWord: false };
       }
 
-      const strippedLower = token
-        .replace(/[.,;:!?«»„”"'()[\]]/g, '')
+      const cleanToken = token.replace(/[.,;:!?«»„”"'()[\]—–…‘’]/g, '');
+      const strippedLower = cleanToken
         .replace(COMBINING_SLAVONIC_MARKS, '')
         .toLowerCase();
 
@@ -272,7 +309,7 @@ export function analyzeInterlinear(
 
       const cyrillicNumber =
         direction === 'cyr2lat' && (hasTitloMark || token.includes('҂'))
-          ? cyrillicToNumber(token.replace(/[.,;:!?«»„”"'()[\]]/g, ''))
+          ? cyrillicToNumber(cleanToken)
           : null;
 
       const target =
@@ -294,16 +331,16 @@ export function analyzeInterlinear(
 // Cyrillic Numerals (Cifre Chirilice)
 const CYRILLIC_NUMERIC_VALUES: Record<string, number> = {
   'а': 1, 'в': 2, 'г': 3, 'д': 4, 'е': 5, 'є': 5, 'ѕ': 6, 'з': 7, 'и': 8, 'ѳ': 9,
-  'і': 10, 'к': 20, 'л': 30, 'м': 40, 'н': 50, 'ѯ': 60, 'о': 70, 'ѡ': 70, 'п': 80, 'ч': 90,
+  'і': 10, 'к': 20, 'л': 30, 'м': 40, 'н': 50, 'ѯ': 60, 'о': 70, 'п': 80, 'ч': 90,
   'р': 100, 'с': 200, 'т': 300, 'у': 400, 'ꙋ': 400, 'ѹ': 400, 'ф': 500, 'х': 600,
-  'ѱ': 700, 'ц': 900
+  'ѱ': 700, 'ѡ': 800, 'ѿ': 800, 'ц': 900
 };
 
 export function cyrillicToNumber(raw: string): number | null {
   if (!raw) return null;
   const cleaned = raw
     .toLowerCase()
-    .replace(/[\u0483\s]/g, '');
+    .replace(/[\u0483\u0487\s]/g, '');
 
   if (!cleaned) return null;
 
