@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -602,18 +603,42 @@ async function startServer(): Promise<void> {
     }
   };
 
+  const httpServer = http.createServer(app);
+
   const isProduction = process.env.NODE_ENV === 'production';
   if (!isProduction) {
     try {
       const { createServer: createViteServer } = await import('vite');
+      const disableHmr = process.env.DISABLE_HMR === 'true';
       const vite = await createViteServer({
         server: {
           middlewareMode: true,
-          hmr: process.env.DISABLE_HMR !== 'true',
-          watch: process.env.DISABLE_HMR === 'true' ? null : {},
+          hmr: disableHmr ? false : { server: httpServer },
+          ws: disableHmr ? false : { server: httpServer },
+          watch: disableHmr ? null : {},
         },
         appType: 'spa',
       });
+      if (disableHmr) {
+        app.get('/@vite/client', async (_req: Request, res: Response, next: NextFunction) => {
+          try {
+            const result = await vite.transformRequest('/@vite/client');
+            if (!result?.code) {
+              next();
+              return;
+            }
+            // Vite 8 still runs wsTransport.connect() and assumes ws exists in /@vite/client even when hmr:false and ws:false.
+            const patched = result.code
+              .replace('await wsTransport.connect(handlers);', 'return;')
+              .replace('ws.send(JSON.stringify(data));', 'ws?.send(JSON.stringify(data));');
+            res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-cache');
+            res.send(patched);
+          } catch {
+            next();
+          }
+        });
+      }
       app.use(vite.middlewares);
     } catch (err) {
       if (fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
@@ -634,7 +659,7 @@ async function startServer(): Promise<void> {
     });
   }
 
-  app.listen(PORT, HOST, () => {
+  httpServer.listen(PORT, HOST, () => {
     console.log(`[Scriptorium] Server activ pe http://${HOST}:${PORT} (voci: ${voiceIds.join(', ')})`);
   });
 }
