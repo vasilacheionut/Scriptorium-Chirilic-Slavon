@@ -6,7 +6,10 @@ import {
   ChevronUp,
   Copy,
   Download,
+  Pencil,
   RefreshCw,
+  SkipBack,
+  SkipForward,
   SlidersHorizontal,
   Square,
   Trash2,
@@ -33,8 +36,10 @@ import {
   synthesizeWithBrowserPiper
 } from '../utils/browserTts';
 import { copyToClipboard } from '../utils/clipboard';
+import { splitIntoSentences, TextSegment } from '../utils/sentences';
 import { VirtualKeyboard } from './VirtualKeyboard';
 import { InterlinearPanel } from './InterlinearPanel';
+import { FollowAlongPanel } from './FollowAlongPanel';
 
 interface TransliteratorViewProps {
   inputText: string;
@@ -47,6 +52,8 @@ interface TransliteratorViewProps {
   setDecodeMode: (mode: DecodeMode) => void;
   onOpenNumeral?: (cyrillic: string) => void;
   onNotify: (msg: string) => void;
+  followSeed?: { id: number; autoPlay: boolean; label: string } | null;
+  onConsumeFollowSeed?: () => void;
 }
 
 interface ServerVoiceMeta {
@@ -73,9 +80,13 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
   decodeMode,
   setDecodeMode,
   onOpenNumeral,
-  onNotify
+  onNotify,
+  followSeed,
+  onConsumeFollowSeed
 }) => {
-  const [outputView, setOutputView] = useState<'text' | 'interlinear'>('text');
+  const [outputView, setOutputView] = useState<'text' | 'follow' | 'interlinear'>('text');
+  const [activeSentenceIdx, setActiveSentenceIdx] = useState<number | null>(null);
+  const [followSide, setFollowSide] = useState<'left' | 'right'>('left');
   const [selectedToken, setSelectedToken] = useState<InterlinearToken | null>(null);
   const [isUpper, setIsUpper] = useState<boolean>(true);
   const [leftLangMode, setLeftLangMode] = useState<'ro' | 'slav'>('ro');
@@ -142,6 +153,10 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
   const speechRateRef = useRef<number>(speechRate);
   speechRateRef.current = speechRate;
   const activeSpeechRequestRef = useRef<{ text: string; lang: 'ro' | 'slav' } | null>(null);
+  const pendingFollowRef = useRef<{ side: 'left' | 'right'; index: number } | null>(null);
+  const activeSentenceIdxRef = useRef<number | null>(null);
+  activeSentenceIdxRef.current = activeSentenceIdx;
+  const consumedSeedIdRef = useRef<number | null>(null);
 
   useEffect(() => {
     try {
@@ -169,6 +184,18 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     if (outputView !== 'interlinear') return [];
     return analyzeInterlinear(deferredInput, direction, orthoStyle, decodeMode);
   }, [deferredInput, direction, orthoStyle, decodeMode, outputView]);
+
+  const inputSentences = useMemo(() => splitIntoSentences(deferredInput), [deferredInput]);
+  const outputSentences = useMemo<TextSegment[]>(() => {
+    if (outputView !== 'follow') return [];
+    return inputSentences.map((seg) => ({
+      ...seg,
+      text:
+        direction === 'lat2cyr'
+          ? latinToCyrillic(seg.text, orthoStyle)
+          : cyrillicToLatin(seg.text, decodeMode)
+    }));
+  }, [inputSentences, direction, orthoStyle, decodeMode, outputView]);
 
   const stats = useMemo(
     () => ({
@@ -319,6 +346,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     }
     isPlayingChunkRef.current = false;
     synthesisFinishedRef.current = true;
+    pendingFollowRef.current = null;
     setHasPendingAudio(false);
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
@@ -409,6 +437,14 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
   };
 
   const playPendingAudio = async () => {
+    const pendingFollow = pendingFollowRef.current;
+    if (pendingFollow) {
+      pendingFollowRef.current = null;
+      setHasPendingAudio(false);
+      setTtsProgressMsg(null);
+      void startFollowAlong(pendingFollow.side, pendingFollow.index);
+      return;
+    }
     const pending = pendingQueueRef.current;
     if (!pending || pending.urls.length === 0) return;
     pendingQueueRef.current = null;
@@ -596,6 +632,357 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     speakWithSystemVoice(textToRead, langMode);
   };
 
+  const playBlobAndWait = (
+    blob: Blob,
+    rate: number,
+    signal: AbortSignal
+  ): Promise<'ended' | 'aborted' | 'blocked' | 'error'> => {
+    return new Promise((resolve) => {
+      if (signal.aborted) {
+        resolve('aborted');
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const audio = currentAudioRef.current ?? new Audio();
+      currentAudioRef.current = audio;
+      audio.muted = false;
+      audio.volume = 1;
+      audio.src = url;
+      audio.playbackRate = rate;
+      audio.preservesPitch = true;
+
+      let settled = false;
+      const done = (status: 'ended' | 'aborted' | 'blocked' | 'error') => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        audio.onended = null;
+        audio.onerror = null;
+        URL.revokeObjectURL(url);
+        resolve(status);
+      };
+
+      const onAbort = () => {
+        audio.pause();
+        done('aborted');
+      };
+
+      signal.addEventListener('abort', onAbort, { once: true });
+      audio.onended = () => done('ended');
+      audio.onerror = () => done('error');
+
+      audio.play().catch((err) => {
+        if (signal.aborted) {
+          done('aborted');
+        } else if (err instanceof Error && err.name === 'NotAllowedError') {
+          done('blocked');
+        } else {
+          done('error');
+        }
+      });
+    });
+  };
+
+  const speakSentenceWithSystem = (
+    textToRead: string,
+    langMode: 'ro' | 'slav',
+    signal: AbortSignal
+  ): Promise<'ended' | 'aborted'> => {
+    return new Promise((resolve) => {
+      if (signal.aborted || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        resolve('aborted');
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(textToRead);
+      if (langMode === 'slav') {
+        const slavVoice = browserVoices.find(
+          (v) => v.lang.toLowerCase().startsWith('ru') || v.lang.toLowerCase().startsWith('bg')
+        );
+        if (slavVoice) utter.voice = slavVoice;
+        utter.lang = 'ru-RU';
+      } else {
+        const roVoice = browserVoices[selectedBrowserVoiceIdx]?.lang.toLowerCase().startsWith('ro')
+          ? browserVoices[selectedBrowserVoiceIdx]
+          : browserVoices.find((v) => v.lang.toLowerCase().startsWith('ro'));
+        if (roVoice) utter.voice = roVoice;
+        utter.lang = 'ro-RO';
+      }
+      utter.rate = speechRateRef.current;
+
+      let settled = false;
+      const done = (status: 'ended' | 'aborted') => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        resolve(status);
+      };
+      const onAbort = () => {
+        window.speechSynthesis.cancel();
+        done('aborted');
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      utter.onend = () => done('ended');
+      utter.onerror = () => done(signal.aborted ? 'aborted' : 'ended');
+      window.speechSynthesis.speak(utter);
+    });
+  };
+
+  const startFollowAlong = async (side: 'left' | 'right', startIdx = 0) => {
+    const rawSource = inputTextRef.current;
+    const baseSegments = splitIntoSentences(rawSource);
+    if (baseSegments.length === 0) {
+      onNotify('Nu există text de citit.');
+      return;
+    }
+
+    const safeStart = Math.max(0, Math.min(startIdx, baseSegments.length - 1));
+    const langMode: 'ro' | 'slav' = side === 'left' ? leftLangMode : rightLangMode;
+    const targetTexts = baseSegments.map((seg) => {
+      const display =
+        side === 'left'
+          ? seg.text
+          : direction === 'lat2cyr'
+            ? latinToCyrillic(seg.text, orthoStyle)
+            : cyrillicToLatin(seg.text, decodeMode);
+      return preparePhoneticForSpeech(display, langMode, decodeMode);
+    });
+
+    stopAudio();
+    setTtsErrorMsg(null);
+    setFollowSide(side);
+    setOutputView('follow');
+    setActiveSentenceIdx(safeStart);
+
+    try {
+      const primer = new Audio(SILENT_WAV_DATA_URI);
+      primer.volume = 0;
+      currentAudioRef.current = primer;
+      void primer.play().catch(() => {});
+    } catch {
+      // Ignore primer errors
+    }
+
+    const controller = new AbortController();
+    ttsAbortRef.current = controller;
+    setIsSpeaking(true);
+
+    let activeEngine: 'server' | 'piper_browser' | 'system' =
+      ttsEngine === 'server' && !hasServerTTS ? 'piper_browser' : ttsEngine;
+
+    if (activeEngine === 'server' && typeof navigator !== 'undefined' && !navigator.onLine) {
+      onNotify('Ești offline — folosesc vocea locală Piper din browser.');
+      activeEngine = 'piper_browser';
+    }
+
+    // 1. Server TTS (Edge + Gemini) with parallel next-sentence prefetching
+    if (activeEngine === 'server') {
+      const selectedMeta = serverVoices.find((v) => v.id === selectedServerVoice);
+      const voiceToUse =
+        langMode === 'slav' && selectedMeta?.engine !== 'gemini' ? 'slav' : selectedServerVoice;
+      const base = (connectedServerBase ?? '').replace(/\/+$/, '');
+      const activeMeta = serverVoices.find((v) => v.id === voiceToUse);
+      const activeVoiceLabel = activeMeta?.label.split('(')[0].trim() || voiceToUse;
+      const isGeminiVoice = activeMeta?.engine === 'gemini';
+
+      const fetchSentenceBlob = async (idx: number): Promise<Blob> => {
+        const resp = await fetch(`${base}/api/tts`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: targetTexts[idx],
+            voice: voiceToUse,
+            rate: speechRateRef.current
+          }),
+          signal: controller.signal
+        });
+        if (!resp.ok) {
+          const errPayload = (await resp.json().catch(() => null)) as { error?: string } | null;
+          throw new Error(errPayload?.error || 'Eroare server TTS');
+        }
+        return resp.blob();
+      };
+
+      let prefetchedIdx = -1;
+      let prefetchedPromise: Promise<Blob> | null = null;
+      let fellBackToPiper = false;
+      let resumeIdx = safeStart;
+
+      for (let i = safeStart; i < targetTexts.length; i++) {
+        if (controller.signal.aborted) break;
+        const sentenceText = targetTexts[i];
+        if (!sentenceText) continue;
+
+        setActiveSentenceIdx(i);
+        activeSpeechRequestRef.current = { text: sentenceText, lang: langMode };
+        setTtsProgressMsg(
+          isGeminiVoice
+            ? `Gemini TTS (${activeVoiceLabel}) · Fraza ${i + 1} / ${targetTexts.length}`
+            : `${activeVoiceLabel} · Fraza ${i + 1} / ${targetTexts.length}`
+        );
+        setTtsProgressPct(Math.round(((i + 1) / targetTexts.length) * 100));
+
+        try {
+          const currentPromise =
+            prefetchedIdx === i && prefetchedPromise ? prefetchedPromise : fetchSentenceBlob(i);
+          const blob = await currentPromise;
+          if (controller.signal.aborted) break;
+
+          // Prefetch next sentence concurrently while this sentence plays
+          if (i + 1 < targetTexts.length && targetTexts[i + 1]) {
+            prefetchedIdx = i + 1;
+            prefetchedPromise = fetchSentenceBlob(i + 1).catch(() => {
+              // Retry lazily on the next loop step
+              prefetchedIdx = -1;
+              return Promise.reject(new Error('prefetch_failed'));
+            });
+            prefetchedPromise.catch(() => {});
+          }
+
+          const status = await playBlobAndWait(
+            blob,
+            isGeminiVoice ? speechRateRef.current : 1.0,
+            controller.signal
+          );
+          if (status === 'aborted') break;
+          if (status === 'blocked') {
+            pendingFollowRef.current = { side, index: i };
+            setHasPendingAudio(true);
+            setIsSpeaking(false);
+            setTtsProgressPct(null);
+            setTtsProgressMsg(`Fraza ${i + 1} pregătită — apasă «Redă audio».`);
+            return;
+          }
+        } catch (err) {
+          if (controller.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
+            break;
+          }
+          if (isGeminiVoice) {
+            const detail =
+              err instanceof Error && err.message
+                ? err.message
+                : 'Vocea Gemini TTS nu a răspuns momentan. Alege Alina/Emil sau încearcă din nou.';
+            setIsSpeaking(false);
+            setTtsProgressMsg(null);
+            setTtsProgressPct(null);
+            setTtsErrorMsg({ text: sentenceText, lang: langMode, detail });
+            return;
+          }
+          onNotify('Serverul vocal nu a răspuns; continui cu vocea Piper din browser.');
+          fellBackToPiper = true;
+          resumeIdx = i;
+          break;
+        }
+      }
+
+      if (!fellBackToPiper) {
+        if (!controller.signal.aborted) {
+          setIsSpeaking(false);
+          setTtsProgressMsg(null);
+          setTtsProgressPct(null);
+        }
+        return;
+      }
+      activeEngine = 'piper_browser';
+      if (resumeIdx > safeStart) {
+        setActiveSentenceIdx(resumeIdx);
+      }
+    }
+
+    // 2. Piper Neural (in browser) sentence by sentence
+    if (activeEngine === 'piper_browser') {
+      const piperVoiceId =
+        langMode === 'slav' ? 'ru_RU-dmitri-medium' : selectedPiperBrowserVoice;
+      const startIndex = activeSentenceIdxRef.current ?? safeStart;
+
+      for (let i = startIndex; i < targetTexts.length; i++) {
+        if (controller.signal.aborted) break;
+        const sentenceText = targetTexts[i];
+        if (!sentenceText) continue;
+
+        setActiveSentenceIdx(i);
+        activeSpeechRequestRef.current = { text: sentenceText, lang: langMode };
+        setTtsProgressMsg(`Piper Neural · Fraza ${i + 1} / ${targetTexts.length}`);
+        setTtsProgressPct(Math.round(((i + 1) / targetTexts.length) * 100));
+
+        const sentenceBlobs: Blob[] = [];
+        try {
+          await synthesizeWithBrowserPiper(
+            sentenceText,
+            piperVoiceId,
+            (status, pct) => {
+              if (!controller.signal.aborted && pct !== undefined && pct < 100) {
+                setTtsProgressMsg(`${status} (fraza ${i + 1}/${targetTexts.length})`);
+                setTtsProgressPct(pct);
+              }
+            },
+            controller.signal,
+            (chunkBlob) => {
+              sentenceBlobs.push(chunkBlob);
+            }
+          );
+          if (controller.signal.aborted) break;
+          void refreshCacheInfo();
+
+          for (const blob of sentenceBlobs) {
+            const status = await playBlobAndWait(
+              blob,
+              speechRateRef.current,
+              controller.signal
+            );
+            if (status === 'aborted') return;
+            if (status === 'blocked') {
+              pendingFollowRef.current = { side, index: i };
+              setHasPendingAudio(true);
+              setIsSpeaking(false);
+              setTtsProgressPct(null);
+              setTtsProgressMsg(`Fraza ${i + 1} pregătită — apasă «Redă audio».`);
+              return;
+            }
+          }
+        } catch (err) {
+          if (controller.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
+            break;
+          }
+          setIsSpeaking(false);
+          setTtsProgressMsg(null);
+          setTtsProgressPct(null);
+          const msg = err instanceof Error ? err.message : 'Eroare la sinteza vocală în browser.';
+          setTtsErrorMsg({ text: sentenceText, lang: langMode, detail: msg });
+          return;
+        }
+      }
+
+      if (!controller.signal.aborted) {
+        setIsSpeaking(false);
+        setTtsProgressMsg(null);
+        setTtsProgressPct(null);
+      }
+      return;
+    }
+
+    // 3. System voice (speechSynthesis) chained per sentence
+    for (let i = safeStart; i < targetTexts.length; i++) {
+      if (controller.signal.aborted) break;
+      const sentenceText = targetTexts[i];
+      if (!sentenceText) continue;
+
+      setActiveSentenceIdx(i);
+      activeSpeechRequestRef.current = { text: sentenceText, lang: langMode };
+      setTtsProgressMsg(`Voce sistem · Fraza ${i + 1} / ${targetTexts.length}`);
+      setTtsProgressPct(Math.round(((i + 1) / targetTexts.length) * 100));
+
+      const status = await speakSentenceWithSystem(sentenceText, langMode, controller.signal);
+      if (status === 'aborted') break;
+    }
+
+    if (!controller.signal.aborted) {
+      setIsSpeaking(false);
+      setTtsProgressMsg(null);
+      setTtsProgressPct(null);
+    }
+  };
+
   const handleDownloadSelectedPiperVoice = async () => {
     if (isDownloadingVoice) {
       ttsAbortRef.current?.abort();
@@ -693,6 +1080,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
     }
     setDirection(nextDir);
     setSelectedToken(null);
+    setActiveSentenceIdx(null);
     setTtsErrorMsg(null);
   };
 
@@ -772,6 +1160,32 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
   const speakRightToken = useCallback((txt: string) => {
     void speakTextRef.current(txt, rightLangModeRef.current);
   }, []);
+
+  const startFollowAlongRef = useRef(startFollowAlong);
+  startFollowAlongRef.current = startFollowAlong;
+
+  const handleSelectSentence = useCallback((idx: number) => {
+    void startFollowAlongRef.current(followSide, idx);
+  }, [followSide]);
+
+  useEffect(() => {
+    if (!followSeed || consumedSeedIdRef.current === followSeed.id) return;
+    consumedSeedIdRef.current = followSeed.id;
+    setOutputView('follow');
+    setFollowSide('left');
+    setSelectedToken(null);
+    setActiveSentenceIdx(0);
+    setTtsErrorMsg(null);
+    onConsumeFollowSeed?.();
+    if (followSeed.autoPlay) {
+      const timer = window.setTimeout(() => {
+        void startFollowAlongRef.current('left', 0);
+      }, 120);
+      return () => window.clearTimeout(timer);
+    } else {
+      onNotify(`Povestirea „${followSeed.label}” a fost încărcată.`);
+    }
+  }, [followSeed, onConsumeFollowSeed, onNotify]);
 
   const activeVoiceSummary = useMemo(() => {
     if (ttsEngine === 'server' && hasServerTTS) {
@@ -1235,6 +1649,96 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
         )}
       </section>
 
+      {/* Follow-Along Control Bar (visible when in Urmărire mode and text exists) */}
+      {outputView === 'follow' && inputSentences.length > 0 && (
+        <section
+          aria-label="Control urmărire frază cu frază"
+          className="bg-[var(--gold-soft)] border border-[var(--gold-border)] rounded-xl px-3.5 sm:px-5 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 animate-view-enter"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="text-xs sm:text-sm font-semibold text-[var(--accent)] tabular-nums whitespace-nowrap">
+              Fraza {(activeSentenceIdx ?? 0) + 1} / {inputSentences.length}
+            </span>
+            <div className="flex-1 sm:w-32 sm:flex-none h-1.5 bg-[var(--bg-paper)] border border-[var(--gold-border)]/40 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[var(--accent)] transition-all duration-200"
+                style={{
+                  width: `${Math.max(4, Math.min(100, (((activeSentenceIdx ?? 0) + 1) / inputSentences.length) * 100))}%`
+                }}
+              />
+            </div>
+            <span className="hidden md:inline text-xs text-[var(--ink-muted)] truncate">
+              Atinge orice frază pentru a sări direct la ea
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                const prev = Math.max(0, (activeSentenceIdx ?? 0) - 1);
+                void startFollowAlong(followSide, prev);
+              }}
+              disabled={(activeSentenceIdx ?? 0) <= 0}
+              aria-label="Fraza anterioară"
+              title="Fraza anterioară"
+              className="w-9 h-9 grid place-items-center rounded-lg border border-[var(--gold-border)]/70 bg-[var(--bg-paper)] text-[var(--ink)] hover:border-[var(--accent)] disabled:opacity-40 cursor-pointer transition-colors"
+            >
+              <SkipBack className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (isSpeaking) {
+                  stopAudio();
+                } else {
+                  void startFollowAlong(followSide, activeSentenceIdx ?? 0);
+                }
+              }}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[36px] text-xs sm:text-sm font-medium rounded-lg bg-[#8b231a] dark:bg-[#b33929] text-[#fcfbf7] hover:bg-[#6e1a12] cursor-pointer whitespace-nowrap transition-colors"
+            >
+              {isSpeaking ? (
+                <>
+                  <Square className="w-3.5 h-3.5" />
+                  <span>Oprește</span>
+                </>
+              ) : (
+                <>
+                  <Volume2 className="w-4 h-4" />
+                  <span>Continuă</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const next = Math.min(inputSentences.length - 1, (activeSentenceIdx ?? 0) + 1);
+                void startFollowAlong(followSide, next);
+              }}
+              disabled={(activeSentenceIdx ?? 0) >= inputSentences.length - 1}
+              aria-label="Fraza următoare"
+              title="Fraza următoare"
+              className="w-9 h-9 grid place-items-center rounded-lg border border-[var(--gold-border)]/70 bg-[var(--bg-paper)] text-[var(--ink)] hover:border-[var(--accent)] disabled:opacity-40 cursor-pointer transition-colors"
+            >
+              <SkipForward className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                stopAudio();
+                setOutputView('text');
+                setActiveSentenceIdx(null);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] text-xs font-medium rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-paper)] text-[var(--ink-secondary)] hover:border-[var(--accent)] hover:text-[var(--ink)] cursor-pointer whitespace-nowrap ml-1"
+              title="Înapoi la editarea textului"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Editează</span>
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Dual Manuscript Panels */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 items-stretch min-w-0">
         {/* Left Source Panel */}
@@ -1278,24 +1782,34 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
             </div>
           </div>
 
-          <textarea
-            ref={inputRef}
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            spellCheck={false}
-            placeholder={
-              direction === 'lat2cyr'
-                ? 'Scrie sau lipește aici textul în limba română...'
-                : 'Lipește aici textul chirilic sau slavon pentru descifrare...'
-            }
-            className={`w-full min-h-[210px] sm:min-h-[320px] flex-1 p-4 sm:p-5 bg-[var(--bg-paper)] text-[var(--ink)] placeholder:text-[var(--ink-muted)]/70 border-0 resize-y focus:outline-none ${manuscriptTextClass}`}
-          />
+          {outputView === 'follow' ? (
+            <FollowAlongPanel
+              segments={inputSentences}
+              activeIndex={activeSentenceIdx}
+              onSelectSentence={handleSelectSentence}
+              textClassName={manuscriptTextClass}
+              sideLabel="Text sursă cu urmărire frază cu frază"
+            />
+          ) : (
+            <textarea
+              ref={inputRef}
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              spellCheck={false}
+              placeholder={
+                direction === 'lat2cyr'
+                  ? 'Scrie sau lipește aici textul în limba română...'
+                  : 'Lipește aici textul chirilic sau slavon pentru descifrare...'
+              }
+              className={`w-full min-h-[210px] sm:min-h-[320px] flex-1 p-4 sm:p-5 bg-[var(--bg-paper)] text-[var(--ink)] placeholder:text-[var(--ink-muted)]/70 border-0 resize-y focus:outline-none ${manuscriptTextClass}`}
+            />
+          )}
 
           <div className="px-3.5 sm:px-4 py-2.5 bg-[var(--bg-paper-muted)]/60 border-t border-[var(--border-hairline)] flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
               <button
                 type="button"
-                onClick={() => void speakText(inputText, leftLangMode)}
+                onClick={() => void startFollowAlong('left', outputView === 'follow' && activeSentenceIdx !== null ? activeSentenceIdx : 0)}
                 className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[42px] sm:min-h-[36px] text-sm font-medium border border-[var(--border-hairline)] rounded-lg bg-[var(--bg-paper)] text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
               >
                 <Volume2 className="w-4 h-4 text-[var(--accent)]" />
@@ -1341,6 +1855,8 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
                   stopAudio();
                   setInputText('');
                   setSelectedToken(null);
+                  setActiveSentenceIdx(null);
+                  if (outputView === 'follow') setOutputView('text');
                 }}
                 className="inline-flex items-center justify-center px-3 py-2 min-w-[44px] min-h-[42px] sm:min-w-[36px] sm:min-h-[36px] text-sm border border-[var(--border-hairline)] rounded-lg bg-[var(--bg-paper)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[var(--ink-muted)] cursor-pointer shrink-0 transition-colors"
                 title="Șterge textul"
@@ -1368,24 +1884,36 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
               <span className="text-xs text-[var(--ink-muted)] tabular-nums whitespace-nowrap">
                 {stats.rightWords} cuv. · {stats.rightChars} car.
               </span>
-              <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto p-0.5 bg-[var(--bg-paper-inset)] rounded-md border border-[var(--border-hairline)]">
+              <div className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto p-0.5 bg-[var(--bg-paper-inset)] rounded-md border border-[var(--border-hairline)]">
                 <button
                   type="button"
                   onClick={() => setOutputView('text')}
                   aria-pressed={outputView === 'text'}
-                  className={`px-2.5 py-1.5 sm:py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap text-center ${
+                  className={`px-2 sm:px-2.5 py-1.5 sm:py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap text-center ${
                     outputView === 'text'
                       ? 'bg-[var(--bg-paper)] text-[var(--ink)] font-semibold shadow-xs'
                       : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
                   }`}
                 >
-                  Text continuu
+                  Text
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOutputView('follow')}
+                  aria-pressed={outputView === 'follow'}
+                  className={`px-2 sm:px-2.5 py-1.5 sm:py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap text-center ${
+                    outputView === 'follow'
+                      ? 'bg-[var(--bg-paper)] text-[var(--ink)] font-semibold shadow-xs'
+                      : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  Urmărire
                 </button>
                 <button
                   type="button"
                   onClick={() => setOutputView('interlinear')}
                   aria-pressed={outputView === 'interlinear'}
-                  className={`px-2.5 py-1.5 sm:py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap text-center ${
+                  className={`px-2 sm:px-2.5 py-1.5 sm:py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap text-center ${
                     outputView === 'interlinear'
                       ? 'bg-[var(--bg-paper)] text-[var(--ink)] font-semibold shadow-xs'
                       : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
@@ -1404,6 +1932,16 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
               placeholder="Rezultatul transliterării apare automat aici..."
               className={`w-full min-h-[210px] sm:min-h-[320px] flex-1 p-4 sm:p-5 bg-[var(--bg-paper-inset)] text-[var(--ink)] placeholder:text-[var(--ink-muted)]/70 border-0 resize-y focus:outline-none ${manuscriptTextClass}`}
             />
+          ) : outputView === 'follow' ? (
+            <FollowAlongPanel
+              segments={outputSentences}
+              activeIndex={activeSentenceIdx}
+              onSelectSentence={handleSelectSentence}
+              textClassName={manuscriptTextClass}
+              inset
+              emptyText="Rezultatul transliterării apare automat aici, sincronizat pe fraze."
+              sideLabel="Transliterare sincronizată frază cu frază"
+            />
           ) : (
             <InterlinearPanel
               tokens={interlinearTokens}
@@ -1419,7 +1957,7 @@ export const TransliteratorView: React.FC<TransliteratorViewProps> = ({
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
               <button
                 type="button"
-                onClick={() => void speakText(outputText, rightLangMode)}
+                onClick={() => void startFollowAlong('right', outputView === 'follow' && activeSentenceIdx !== null ? activeSentenceIdx : 0)}
                 className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[42px] sm:min-h-[36px] text-sm font-medium border border-[var(--border-hairline)] rounded-lg bg-[var(--bg-paper)] text-[var(--ink)] hover:border-[var(--accent)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
               >
                 <Volume2 className="w-4 h-4 text-[var(--accent)]" />

@@ -1,12 +1,16 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, Calculator, Code2, Languages, Moon, Sun, X } from 'lucide-react';
+import { BookOpen, Calculator, Code2, Languages, Library, Moon, Sun, X } from 'lucide-react';
 import { EXAMPLES } from './data/paleography';
+import type { RomanianStory } from './data/stories';
 import { DecodeMode, Direction, OrthoStyle } from './utils/transliteration';
 import { TransliteratorView } from './components/TransliteratorView';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ViewSkeleton } from './components/ViewSkeleton';
 
+const StoriesView = lazy(() =>
+  import('./components/StoriesView').then((m) => ({ default: m.StoriesView }))
+);
 const NumeralsView = lazy(() =>
   import('./components/NumeralsView').then((m) => ({ default: m.NumeralsView }))
 );
@@ -17,7 +21,7 @@ const AuditView = lazy(() =>
   import('./components/AuditView').then((m) => ({ default: m.AuditView }))
 );
 
-type TabId = 'transliterator' | 'numerals' | 'guide' | 'audit';
+type TabId = 'transliterator' | 'stories' | 'numerals' | 'guide' | 'audit';
 type ThemeMode = 'light' | 'dark';
 
 const STORAGE_KEYS = {
@@ -44,6 +48,7 @@ function readInitialTab(): TabId {
     const param = new URLSearchParams(window.location.search).get('tab');
     if (
       param === 'transliterator' ||
+      param === 'stories' ||
       param === 'numerals' ||
       param === 'guide' ||
       param === 'audit'
@@ -113,24 +118,31 @@ const NAV_ITEMS: Array<{
     icon: Languages
   },
   {
+    id: 'stories',
+    label: 'Povestiri',
+    shortLabel: 'Povești',
+    shortcut: 'Alt+2',
+    icon: Library
+  },
+  {
     id: 'numerals',
     label: 'Cifre Chirilice',
     shortLabel: 'Cifre',
-    shortcut: 'Alt+2',
+    shortcut: 'Alt+3',
     icon: Calculator
   },
   {
     id: 'guide',
     label: 'Ghid Paleografic',
     shortLabel: 'Ghid',
-    shortcut: 'Alt+3',
+    shortcut: 'Alt+4',
     icon: BookOpen
   },
   {
     id: 'audit',
     label: 'Audit & Cod',
     shortLabel: 'Cod',
-    shortcut: 'Alt+4',
+    shortcut: 'Alt+5',
     icon: Code2
   }
 ];
@@ -171,6 +183,12 @@ export default function App() {
 
   const [decodeMode, setDecodeMode] = useState<DecodeMode>(initialWorkspace.decodeMode);
   const [numeralSeed, setNumeralSeed] = useState<string | null>(null);
+  const [followSeed, setFollowSeed] = useState<{
+    id: number;
+    autoPlay: boolean;
+    label: string;
+  } | null>(null);
+  const followSeedCounterRef = useRef(1);
 
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -224,14 +242,34 @@ export default function App() {
     setNumeralSeed(null);
   }, []);
 
+  const clearFollowSeed = useCallback(() => {
+    setFollowSeed(null);
+  }, []);
+
+  const openStoryInTransliterator = useCallback(
+    (story: RomanianStory, autoPlay: boolean) => {
+      setInputText(story.text);
+      setDirection('lat2cyr');
+      setDecodeMode('romanian');
+      setFollowSeed({
+        id: followSeedCounterRef.current++,
+        autoPlay,
+        label: story.title
+      });
+      selectTab('transliterator');
+    },
+    [selectTab]
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       const map: Record<string, TabId> = {
         '1': 'transliterator',
-        '2': 'numerals',
-        '3': 'guide',
-        '4': 'audit'
+        '2': 'stories',
+        '3': 'numerals',
+        '4': 'guide',
+        '5': 'audit'
       };
       const target = map[e.key];
       if (target) {
@@ -403,7 +441,19 @@ export default function App() {
               setDecodeMode={setDecodeMode}
               onOpenNumeral={openNumeralInCalculator}
               onNotify={notify}
+              followSeed={followSeed}
+              onConsumeFollowSeed={clearFollowSeed}
             />
+          )}
+
+          {activeTab === 'stories' && (
+            <Suspense fallback={<ViewSkeleton />}>
+              <StoriesView
+                orthoStyle={orthoStyle}
+                onOpenStory={openStoryInTransliterator}
+                onNotify={notify}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'numerals' && (
@@ -442,7 +492,7 @@ export default function App() {
         aria-label="Navigare mobilă"
         className="no-print md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[var(--border-hairline)] bg-[var(--bg-paper)]/96 backdrop-blur-md pb-safe"
       >
-        <div className="grid grid-cols-4 h-[56px]">
+        <div className="grid grid-cols-5 h-[56px]">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
